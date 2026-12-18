@@ -487,17 +487,22 @@
       loading = true;
       const content = document.createElement("div");
       content.className = "file-note-content";
-      content.textContent = "Loading notes…";
+      content.textContent = notePath ? "Loading notes…" : "No notes by the dev.";
       info.append(content);
-      try {
-        const markdown = await fetchNote(notePath);
-        if (!info.isConnected) return;
-        renderMarkdown(content, markdown);
-        if (!markdown.trim()) content.textContent = "No notes provided.";
-      } catch (error) {
-        if (!info.isConnected) return;
-        content.textContent = "Could not load this file's notes.";
+
+      if (notePath) {
+        try {
+          const markdown = await fetchNote(notePath);
+          if (!info.isConnected) return;
+          if (markdown.trim()) renderMarkdown(content, markdown);
+          else content.textContent = "No notes by the dev.";
+        } catch (error) {
+          if (!info.isConnected) return;
+          content.textContent = "No notes by the dev.";
+        }
       }
+
+      if (!info.isConnected) return;
       const download = document.createElement("a");
       download.className = "file-download";
       download.href = fileUrl(filePath, fileEntry);
@@ -553,18 +558,14 @@
       });
     } else {
       const notePath = notesForListing.byFile.get(normalizeDatasetPath(path).toLocaleLowerCase());
-      if (notePath) {
-        row.classList.add("has-notes");
-        link.title = "Show notes and download " + name;
-        link.setAttribute("aria-expanded", "false");
-        infoController = addFileInfo(notePath, path, entry);
-        link.addEventListener("click", event => {
-          event.preventDefault();
-          infoController.toggle();
-        });
-      } else {
-        link.title = "Download " + name;
-      }
+      row.classList.add("has-notes");
+      link.title = "Show notes and download " + name;
+      link.setAttribute("aria-expanded", "false");
+      infoController = addFileInfo(notePath || null, path, entry);
+      link.addEventListener("click", event => {
+        event.preventDefault();
+        infoController.toggle();
+      });
     }
     nameCell.append(link);
 

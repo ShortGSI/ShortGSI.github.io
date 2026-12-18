@@ -2,17 +2,17 @@
 
 Static file index for the ShortGSI dataset.
 
-## Cloudflare Pages deployment
+## Cloudflare Workers deployment
 
-This repository is prepared for Cloudflare Pages with Git integration.
+This repository is prepared for Cloudflare Workers Static Assets with Workers Builds.
 
-Create a Pages project in the Cloudflare dashboard and connect the GitHub repository `ShortGSI/ShortGSI.github.io`:
+1. Open Cloudflare Dashboard → **Workers & Pages** → **Create application**.
+2. Choose **GitHub**, connect the GitHub account or organization, and select `ShortGSI/ShortGSI.github.io`.
+3. Configure the Worker with the production branch `main`.
+4. Leave the build command blank for this plain HTML site. Keep the deploy command as `npx wrangler deploy`.
+5. Select **Save and Deploy**. The Worker will be available on its assigned `workers.dev` hostname.
+6. Future pushes to `main` will trigger deployments through Workers Builds.
 
-- Production branch: `main`
-- Framework preset: `None`
-- Build command: leave blank (or use `exit 0`)
-- Build output directory: `.` (repository root; contains `index.html`)
+The root `wrangler.jsonc` serves the repository root as static assets and uses the custom `404.html` fallback. The root `_headers` file instructs Workers Static Assets not to store browser/intermediary copies of site responses.
 
-Cloudflare Pages will deploy automatically on pushes to `main`. The root `_headers` file sets `Cache-Control: no-store` for site assets, so browsers and intermediary caches should not retain stale HTML, JavaScript, or CSS between deployments.
-
-The current GitHub Pages workflow is left in place during migration. Disable GitHub Pages after the Cloudflare Pages deployment has been confirmed.
+The GitHub Pages workflow is intentionally retained as a fallback during migration. Disable GitHub Pages only after the Worker deployment is live and verified.

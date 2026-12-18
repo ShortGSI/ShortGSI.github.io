@@ -34,6 +34,19 @@
     return path.split("/").filter(Boolean).map(encodeURIComponent).join("/");
   }
 
+  function folderHref(path) {
+    return path ? "/" + encodePath(path) + "/" : "/";
+  }
+
+  function pathFromLocation() {
+    const legacy = new URLSearchParams(location.search).get("path");
+    if (legacy !== null) return legacy;
+    return location.pathname.split("/").filter(Boolean).map(part => {
+      try { return decodeURIComponent(part); }
+      catch (_) { return part; }
+    }).join("/");
+  }
+
   function fileUrl(path, entry) {
     if (entry && entry.download_url) return entry.download_url;
     return HF_ROOT + "/resolve/" + REVISION + "/" + encodePath(path) + "?download=true";
@@ -225,7 +238,7 @@
 
     const label = document.createElement("a");
     label.className = "tree-label";
-    label.href = node.path ? "?path=" + encodeURIComponent(node.path) : location.pathname;
+    label.href = folderHref(node.path);
     label.textContent = node.name;
     label.addEventListener("click", event => {
       event.preventDefault();
@@ -530,7 +543,7 @@
     const link = document.createElement("a");
     link.className = "entry-name";
     link.textContent = name;
-    link.href = folder ? (path ? "?path=" + encodeURIComponent(path) : location.pathname) : fileUrl(path, entry);
+    link.href = folder ? folderHref(path) : fileUrl(path, entry);
     let infoController = null;
 
     if (folder) {
@@ -612,7 +625,7 @@
     renderMessage("Loading directory…", "");
 
     if (pushHistory) {
-      const url = state.path ? "?path=" + encodeURIComponent(state.path) : location.pathname;
+      const url = folderHref(state.path);
       history.pushState({path:state.path}, "", url);
     }
 
@@ -656,9 +669,9 @@
   window.addEventListener("popstate", event => {
     const path = event.state && typeof event.state.path === "string"
       ? event.state.path
-      : new URLSearchParams(location.search).get("path") || "";
+      : pathFromLocation();
     loadFolder(path, false);
   });
 
-  loadFolder(new URLSearchParams(location.search).get("path") || "", false);
+  loadFolder(pathFromLocation(), false);
 })();

@@ -344,10 +344,9 @@
       const directory = slash >= 0 ? filePath.slice(0, slash + 1) : "";
       const dot = name.lastIndexOf(".");
       const stem = dot > 0 ? name.slice(0, dot) : name;
-      const candidates = [
-        directory + stem + ".md",
-        directory + name + ".md"
-      ];
+      // Notes are named from the file basename only: "system.img" -> "system.md".
+      // Do not require or prefer the full filename sidecar "system.img.md".
+      const candidates = [directory + stem + ".md"];
       let notePath = null;
       for (const candidate of candidates) {
         notePath = notesByPath.get(normalizeDatasetPath(candidate).toLocaleLowerCase());

@@ -683,9 +683,11 @@
         const stats = await fetchDownloadStats(state.path);
         if (requestId !== state.requestId) return;
         state.downloadStats = stats;
+        el.status.textContent = stats ? "Ready" : "Ready · Counters awaiting D1 setup";
         renderEntries();
       } catch (_) {
         state.downloadStats = null;
+        el.status.textContent = "Ready · Counters unavailable";
       }
       await treePromise;
     } catch (error) {

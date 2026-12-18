@@ -1,0 +1,7 @@
+{
+  "name": "shortgsi-site",
+  "private": true,
+  "scripts": {
+    "deploy": "npx --yes wrangler@latest d1 migrations apply shortgsi-downloads --remote && npx --yes wrangler@latest deploy"
+  }
+}

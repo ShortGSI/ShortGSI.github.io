@@ -12,15 +12,15 @@ In Workers Builds, leave the build command blank and set the deploy command to:
 npm run deploy
 ```
 
-The first command applies any unapplied database migrations. The second deploys the Worker and its static assets. Keep the Cloudflare GitHub integration connected to this repository and production branch `main`.
+Workers Builds automatically deploys on pushes to `main`.
 
 ## Download counters
 
 Download counts are stored in Cloudflare D1 using the binding name `DB` and database `shortgsi-downloads`.
 
-The D1 binding is configured in `wrangler.jsonc` with the database ID supplied for this project. The schema is in `migrations/0001_create_download_counts.sql`. The deployment command above applies the migration before every deploy; already-applied migrations are skipped.
+The D1 binding is configured in `wrangler.jsonc`. The Worker automatically creates the `download_counts` table and index on the first statistics request, so a missing migration cannot leave the counter endpoint broken. The schema definition is also versioned in `migrations/0001_create_download_counts.sql` for future database management.
 
-The site counts a successful download start per file. Follow-up byte-range resume/chunk requests are not counted again. A directory's total is the sum of its descendant files' counts. The browser can sort the listing by Downloads.
+The site counts one successful download start per file. Follow-up byte-range resume/chunk requests are not counted again. A directory's total is the sum of its descendant files' counts. The browser can sort the listing by Downloads.
 
 The counter reports download starts, not proof that every byte reached the client.
 

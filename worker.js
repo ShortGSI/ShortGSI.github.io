@@ -75,6 +75,28 @@ function validDatasetPath(path) {
   return path.split("/").every(part => part && part !== "." && part !== "..");
 }
 
+let counterSchemaPromise = null;
+
+async function ensureCounterSchema(db) {
+  if (!counterSchemaPromise) {
+    counterSchemaPromise = (async () => {
+      await db.prepare(
+        "CREATE TABLE IF NOT EXISTS download_counts (file_path TEXT PRIMARY KEY NOT NULL, download_count INTEGER NOT NULL DEFAULT 0 CHECK (download_count >= 0), updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+      ).run();
+      await db.prepare(
+        "CREATE INDEX IF NOT EXISTS idx_download_counts_updated_at ON download_counts(updated_at)"
+      ).run();
+    })();
+  }
+
+  try {
+    await counterSchemaPromise;
+  } catch (error) {
+    counterSchemaPromise = null;
+    throw error;
+  }
+}
+
 async function getDownloadStats(request, env) {
   if (request.method !== "GET") return errorResponse("Method not allowed.", 405);
   if (!env.DB) return jsonResponse({enabled:false, files:[]});
@@ -83,6 +105,7 @@ async function getDownloadStats(request, env) {
   if (!validDatasetPath(path)) return errorResponse("Invalid directory path.", 400);
 
   try {
+    await ensureCounterSchema(env.DB);
     const result = await env.DB.prepare(
       "SELECT file_path, download_count FROM download_counts WHERE (?1 = '' OR file_path = ?1 OR substr(file_path, 1, length(?1) + 1) = ?1 || '/')"
     ).bind(path).all();
@@ -140,6 +163,7 @@ async function streamDownload(request, env, encodedPath, source = "dataset") {
   const isInitialRange = !range || /^bytes=0-/.test(range);
   if (request.method === "GET" && (upstream.status === 200 || upstream.status === 206) && isInitialRange && env.DB) {
     try {
+      await ensureCounterSchema(env.DB);
       await env.DB.prepare(
         "INSERT INTO download_counts (file_path, download_count, updated_at) VALUES (?1, 1, CURRENT_TIMESTAMP) ON CONFLICT(file_path) DO UPDATE SET download_count = download_count + 1, updated_at = CURRENT_TIMESTAMP"
       ).bind(path).run();

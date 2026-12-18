@@ -10,6 +10,9 @@
   const state = {
     path: "",
     entries: [],
+    allEntries: [],
+    directoryMap: new Map(),
+    treePromise: null,
     requestId: 0,
     sort: "name",
     direction: 1,
@@ -155,11 +158,6 @@
     return entries;
   }
 
-  function folderUrl(path) {
-    const suffix = encodePath(path);
-    return API_ROOT + (suffix ? "/" + suffix : "") + "?recursive=false&expand=false&limit=1000";
-  }
-
   function makeSvg(kind) {
     const span = document.createElement("span");
     span.className = "entry-icon " + kind;
@@ -180,40 +178,108 @@
     return span;
   }
 
-  function treeNodeForPath(path, name) {
-    return {name:name, path:path, children:[], loaded:false};
+  function treeNodeForPath(path, name, source) {
+    return Object.assign({}, source || {}, {
+      name:name,
+      path:path,
+      type:"directory",
+      children:[],
+      loaded:true
+    });
   }
 
-  async function ensureTreeChildren(node) {
-    if (node.loaded) return;
-    try {
-      const entries = await getAllEntries(folderUrl(node.path));
-      node.children = entries.filter(isFolder).map(entry => {
-        const name = entryName(entry);
-        const path = entry.path || (node.path ? node.path + "/" + name : name);
-        return treeNodeForPath(path, name);
-      });
-      node.loaded = true;
-    } catch (error) {
-      node.children = [];
-      node.loaded = true;
+  function buildLocalTree(entries) {
+    const root = treeNodeForPath("", "ShortGSI");
+    const directories = new Map([["", root]]);
+
+    function ensureDirectory(path, source) {
+      path = normalizeDatasetPath(path);
+      if (!path) return root;
+      const existing = directories.get(path);
+      if (existing) {
+        if (source) {
+          const children = existing.children;
+          Object.assign(existing, source, {
+            name:entryName(source),
+            path:path,
+            type:"directory",
+            children:children,
+            loaded:true
+          });
+        }
+        return existing;
+      }
+
+      const slash = path.lastIndexOf("/");
+      const parentPath = slash >= 0 ? path.slice(0, slash) : "";
+      const name = slash >= 0 ? path.slice(slash + 1) : path;
+      const parent = ensureDirectory(parentPath);
+      const node = treeNodeForPath(path, name, source);
+      directories.set(path, node);
+      parent.children.push(node);
+      return node;
     }
+
+    (Array.isArray(entries) ? entries : []).forEach(entry => {
+      const path = normalizeDatasetPath(entry.path || entry.name || "");
+      if (!path) return;
+      if (isFolder(entry)) {
+        ensureDirectory(path, entry);
+        return;
+      }
+
+      const slash = path.lastIndexOf("/");
+      const parentPath = slash >= 0 ? path.slice(0, slash) : "";
+      const parent = ensureDirectory(parentPath);
+      parent.children.push(Object.assign({}, entry, {path:path}));
+    });
+
+    state.allEntries = Array.isArray(entries) ? entries : [];
+    state.directoryMap = new Map();
+    directories.forEach((node, path) => {
+      state.directoryMap.set(path, node.children);
+    });
+    state.treeRoot = root;
   }
 
-  async function ensureTreePath(path) {
+  async function loadDatasetTree() {
+    if (!state.treePromise) {
+      state.treePromise = (async () => {
+        const response = await fetch("/api/file-tree", {
+          headers:{Accept:"application/json"},
+          cache:"no-store"
+        });
+        if (!response.ok) {
+          let message = "Hugging Face returned HTTP " + response.status + ".";
+          try {
+            const error = await response.json();
+            if (error && error.error) message = error.error;
+          } catch (_) {}
+          if (response.status === 429) message = "Hugging Face is rate-limiting requests and no saved tree is available yet. Try again shortly.";
+          throw new Error(message);
+        }
+
+        state.metadataStale = response.headers.get("X-ShortGSI-Stale") === "1";
+        const entries = await response.json();
+        if (!Array.isArray(entries)) throw new Error("Unexpected response from the file index.");
+        buildLocalTree(entries);
+        return entries;
+      })().catch(error => {
+        state.treePromise = null;
+        throw error;
+      });
+    }
+    return state.treePromise;
+  }
+
+  function ensureTreePath(path) {
     let node = state.treeRoot;
-    await ensureTreeChildren(node);
     const parts = path.split("/").filter(Boolean);
     for (const part of parts) {
       state.expanded.add(node.path);
-      let child = node.children.find(item => item.name === part);
-      if (!child) {
-        const childPath = node.path ? node.path + "/" + part : part;
-        child = treeNodeForPath(childPath, part);
-        node.children.push(child);
-      }
+      const child = node.children.find(item => item.name === part);
+      if (!child) break;
       node = child;
-      await ensureTreeChildren(node);
     }
     state.expanded.add(node.path);
     renderTree();
@@ -231,13 +297,9 @@
     toggle.className = "tree-toggle";
     toggle.textContent = state.expanded.has(node.path) ? "⌄" : "›";
     toggle.setAttribute("aria-label", state.expanded.has(node.path) ? "Collapse folder" : "Expand folder");
-    toggle.addEventListener("click", async () => {
-      if (state.expanded.has(node.path)) {
-        state.expanded.delete(node.path);
-      } else {
-        await ensureTreeChildren(node);
-        state.expanded.add(node.path);
-      }
+    toggle.addEventListener("click", () => {
+      if (state.expanded.has(node.path)) state.expanded.delete(node.path);
+      else state.expanded.add(node.path);
       renderTree();
     });
 
@@ -654,54 +716,63 @@
     const requestId = ++state.requestId;
     state.path = path || "";
     state.entries = [];
-    state.metadataStale = false;
     el.search.value = "";
     renderBreadcrumbs();
     el.count.textContent = "Loading…";
-    el.status.textContent = "Loading";
-    renderMessage("Loading directory…", "");
+    el.status.textContent = "Loading complete file tree…";
+    renderMessage("Loading file tree…", "");
 
     if (pushHistory) {
       const url = folderHref(state.path);
       history.pushState({path:state.path}, "", url);
     }
 
-    const treePromise = ensureTreePath(state.path);
     try {
-      const entries = await getAllEntries(folderUrl(state.path));
+      await loadDatasetTree();
       if (requestId !== state.requestId) return;
 
-      // The directory listing is backed by the Hugging Face dataset. Its README
-      // belongs to this GitHub project, so surface it only at the ShortGSI root.
+      const directoryExists = state.directoryMap.has(state.path);
+      if (!directoryExists) throw new Error("This directory does not exist.");
+
+      const entries = (state.directoryMap.get(state.path) || []).slice();
+
+      // The README belongs to the GitHub project, not the Hugging Face dataset.
+      // It is looked up once per page refresh and shown only at the root.
       if (!state.path && !entries.some(entry => entryName(entry).toLowerCase() === "readme.md")) {
         const readme = await getRepositoryReadme();
         if (readme) entries.unshift(readme);
       }
       if (requestId !== state.requestId) return;
+
       state.entries = entries;
+      ensureTreePath(state.path);
       state.downloadStats = null;
       renderEntries();
-      el.status.textContent = "Ready";
+      el.status.textContent = state.metadataStale
+        ? "Ready · showing saved listing (Hugging Face rate-limited)"
+        : "Ready";
+
       try {
         const stats = await fetchDownloadStats(state.path);
         if (requestId !== state.requestId) return;
         state.downloadStats = stats;
-        el.status.textContent = stats ? "Ready" : "Ready · Counters awaiting D1 setup";
+        if (stats) {
+          el.status.textContent = state.metadataStale
+            ? "Ready · saved listing · download counters active"
+            : "Ready";
+        } else {
+          el.status.textContent = "Ready · Counters awaiting D1 setup";
+        }
         renderEntries();
       } catch (_) {
         state.downloadStats = null;
         el.status.textContent = "Ready · Counters unavailable";
-      }
-      await treePromise;
-      if (requestId === state.requestId && state.metadataStale) {
-        el.status.textContent = "Ready · showing saved listing (Hugging Face rate-limited)";
       }
     } catch (error) {
       if (requestId !== state.requestId) return;
       renderMessage("Could not load directory", error.message || "An unexpected error occurred.", () => loadFolder(state.path, false));
       el.count.textContent = "Directory unavailable";
       el.status.textContent = "Error";
-      await treePromise;
     }
   }
 

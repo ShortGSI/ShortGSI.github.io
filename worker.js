@@ -317,6 +317,145 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+const HF_FULL_TREE_TTL_SECONDS = 180;
+const HF_FULL_TREE_STALE_SECONDS = 1800;
+let fullTreeInflight = null;
+
+async function fetchFullDatasetTree(request, env) {
+  if (request.method !== "GET") return errorResponse("Method not allowed.", 405);
+
+  const target = new URL(DATASET_API_BASE);
+  target.search = "?recursive=true&expand=false&limit=1000";
+  const cacheKey = "FULL_TREE:" + target.toString();
+  const now = Math.floor(Date.now() / 1000);
+  let cached = null;
+
+  if (env.DB) {
+    try {
+      await ensureCounterSchema(env.DB);
+      cached = await env.DB.prepare(
+        "SELECT response_body, cached_at, expires_at, stale_until FROM hf_directory_cache WHERE cache_key = ?1"
+      ).bind(cacheKey).first();
+    } catch (_) {}
+  }
+
+  if (cached && Number(cached.expires_at) > now) {
+    return new Response(cached.response_body, {
+      status:200,
+      headers:{
+        "Content-Type":"application/json; charset=utf-8",
+        "Cache-Control":CACHE_CONTROL,
+        "X-Content-Type-Options":"nosniff",
+        "X-ShortGSI-Cache":"HIT"
+      }
+    });
+  }
+
+  if (fullTreeInflight) return (await fullTreeInflight).clone();
+
+  fullTreeInflight = (async () => {
+    const allEntries = [];
+    let nextUrl = target.toString();
+    let pageCount = 0;
+
+    try {
+      while (nextUrl) {
+        const headers = new Headers({
+          "Accept":"application/json",
+          "User-Agent":"ShortGSI-Worker/1.0"
+        });
+        if (env.HF_TOKEN) headers.set("Authorization","Bearer " + env.HF_TOKEN);
+
+        const upstream = await fetch(nextUrl, {headers, redirect:"follow"});
+        if (!upstream.ok) {
+          if ((upstream.status === 429 || upstream.status >= 500) &&
+              cached && Number(cached.stale_until) > now) {
+            return new Response(cached.response_body, {
+              status:200,
+              headers:{
+                "Content-Type":"application/json; charset=utf-8",
+                "Cache-Control":CACHE_CONTROL,
+                "X-Content-Type-Options":"nosniff",
+                "X-ShortGSI-Cache":"STALE",
+                "X-ShortGSI-Stale":"1"
+              }
+            });
+          }
+          const responseHeaders = new Headers(upstream.headers);
+          responseHeaders.set("Cache-Control",CACHE_CONTROL);
+          responseHeaders.set("X-Content-Type-Options","nosniff");
+          return new Response(upstream.body, {
+            status:upstream.status,
+            statusText:upstream.statusText,
+            headers:responseHeaders
+          });
+        }
+
+        const page = await upstream.json();
+        if (!Array.isArray(page)) return errorResponse("Hugging Face returned an unexpected file tree.");
+        allEntries.push(...page);
+
+        const link = upstream.headers.get("Link") || "";
+        const match = link.match(/<([^>]+)>\\s*;\\s*rel="?next"?/i);
+        nextUrl = match ? match[1] : null;
+        if (nextUrl) {
+          const parsed = new URL(nextUrl);
+          if (parsed.origin !== "https://huggingface.co" ||
+              !parsed.pathname.startsWith("/api/datasets/ItsErstic/ShortGSI/tree/main")) {
+            return errorResponse("Hugging Face returned an unexpected pagination link.");
+          }
+        }
+
+        pageCount += 1;
+        if (pageCount > 100) return errorResponse("The dataset tree exceeds the supported pagination limit.", 502);
+      }
+
+      const body = JSON.stringify(allEntries);
+      if (env.DB) {
+        try {
+          await env.DB.prepare(
+            "INSERT INTO hf_directory_cache (cache_key, response_body, link_header, cached_at, expires_at, stale_until) VALUES (?1, ?2, NULL, ?3, ?4, ?5) ON CONFLICT(cache_key) DO UPDATE SET response_body = excluded.response_body, link_header = NULL, cached_at = excluded.cached_at, expires_at = excluded.expires_at, stale_until = excluded.stale_until"
+          ).bind(cacheKey, body, now, now + HF_FULL_TREE_TTL_SECONDS, now + HF_FULL_TREE_STALE_SECONDS).run();
+        } catch (_) {}
+      }
+
+      return new Response(body, {
+        status:200,
+        headers:{
+          "Content-Type":"application/json; charset=utf-8",
+          "Cache-Control":CACHE_CONTROL,
+          "X-Content-Type-Options":"nosniff",
+          "X-ShortGSI-Cache":"MISS"
+        }
+      });
+    } catch (error) {
+      if (cached && Number(cached.stale_until) > now) {
+        return new Response(cached.response_body, {
+          status:200,
+          headers:{
+            "Content-Type":"application/json; charset=utf-8",
+            "Cache-Control":CACHE_CONTROL,
+            "X-Content-Type-Options":"nosniff",
+            "X-ShortGSI-Cache":"STALE",
+            "X-ShortGSI-Stale":"1"
+          }
+        });
+      }
+      return errorResponse("Unable to load the full Hugging Face file tree: " + String(error));
+    }
+  })();
+
+  try {
+    return (await fullTreeInflight).clone();
+  } finally {
+    fullTreeInflight = null;
+  }
+}
+
+    if (url.pathname === "/api/file-tree") {
+      return fetchFullDatasetTree(request, env);
+    }
+
     if (url.pathname === "/api/download-stats") {
       return getDownloadStats(request, env);
     }

@@ -1,18 +1,14 @@
 # ShortGSI
 
-Static file index for the ShortGSI dataset.
+Static file index for the ShortGSI dataset, deployed as the Cloudflare Worker `shortgsi`.
 
-## Cloudflare Workers deployment
+## File tree loading
 
-This repository deploys the Worker named `shortgsi` from GitHub branch `main`. Workers Builds uses `npm run deploy`.
+Each browser page refresh requests one complete recursive tree from `/api/file-tree`. The browser builds its folder tree and directory listings locally from that one snapshot. Folder navigation and expanding/collapsing the sidebar do not issue additional Hugging Face tree requests.
 
-## Hugging Face directory metadata
+The Worker caches the complete tree centrally in D1 for 3 minutes and can serve the last saved tree for up to 30 minutes if Hugging Face returns HTTP 429 or a server error. Browser-facing responses remain `no-store`; the cache exists only inside the Worker/D1 layer.
 
-Directory listings are cached centrally in the existing D1 database for 3 minutes. If Hugging Face returns HTTP 429 or a server error, ShortGSI can serve the last saved listing for up to 30 minutes while showing a stale-data notice. Browser-facing site and API responses remain `no-store`; this is an internal Worker cache only.
-
-The Worker also deduplicates concurrent requests for the same listing within an isolate. To further increase Hugging Face API quota, optionally add a Worker secret named `HF_TOKEN` with a Hugging Face read token. The Worker automatically uses it for dataset API requests. Never put the token in frontend JavaScript or commit it to the repository.
-
-Hugging Face applies distinct rate-limit buckets to Hub API and file resolver requests. Refer to its [rate-limit documentation](https://huggingface.co/docs/hub/en/rate-limits).
+Hugging Face pagination is followed by the Worker behind the single browser request. The Worker optionally uses a secret named `HF_TOKEN`; add a Hugging Face read token as a Cloudflare Worker secret to improve API quota. Never put the token in frontend JavaScript or commit it.
 
 ## Download counters
 
@@ -20,8 +16,6 @@ Download counts are stored in Cloudflare D1 using binding `DB`. The Worker autom
 
 A successful download start increments the file's counter. Follow-up byte-range resume/chunk requests are not counted again. Directory totals are the sum of their descendant files. Counts represent download starts, not proof that every byte reached the client.
 
-The schema is also versioned in `migrations/0001_create_download_counts.sql`.
+## Deployment
 
-## Cache policy
-
-The root `_headers` file asks browsers and intermediary caches not to store site responses.
+Workers Builds uses `npm run deploy` on pushes to `main`.

@@ -99,7 +99,8 @@
   }
 
   function isFolder(entry) {
-    return ["directory", "folder", "dir", "tree"].includes(String(entry.type || "").toLowerCase());
+    return !!entry && typeof entry === "object" &&
+      ["directory", "folder", "dir", "tree"].includes(String(entry.type || "").toLowerCase());
   }
 
   function formatSize(value) {
@@ -187,6 +188,7 @@
     }
 
     (Array.isArray(entries) ? entries : []).forEach(entry => {
+      if (!entry || typeof entry !== "object") return;
       const path = normalizeDatasetPath(entry.path || entry.name || "");
       if (!path) return;
       if (isFolder(entry)) {
@@ -243,7 +245,8 @@
     const parts = path.split("/").filter(Boolean);
     for (const part of parts) {
       state.expanded.add(node.path);
-      const child = node.children.find(item => item.name === part);
+      const child = (Array.isArray(node.children) ? node.children : [])
+        .find(item => isFolder(item) && item.name === part);
       if (!child) break;
       node = child;
     }
@@ -258,12 +261,24 @@
     row.className = "tree-row" + (node.path === state.path ? " active" : "");
     row.style.paddingLeft = (depth * 2) + "px";
 
+    // The sidebar is a folder tree. File entries are leaves and do not have
+    // a children array, so only directory nodes may be expanded/rendered.
+    const childDirectories = Array.isArray(node.children)
+      ? node.children.filter(isFolder)
+      : [];
+    const expanded = state.expanded.has(node.path);
+    const hasChildDirectories = childDirectories.length > 0;
+
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "tree-toggle";
-    toggle.textContent = state.expanded.has(node.path) ? "⌄" : "›";
-    toggle.setAttribute("aria-label", state.expanded.has(node.path) ? "Collapse folder" : "Expand folder");
+    toggle.textContent = hasChildDirectories ? (expanded ? "⌄" : "›") : "";
+    toggle.disabled = !hasChildDirectories;
+    toggle.setAttribute("aria-label", hasChildDirectories
+      ? (expanded ? "Collapse folder" : "Expand folder")
+      : "Empty folder");
     toggle.addEventListener("click", () => {
+      if (!hasChildDirectories) return;
       if (state.expanded.has(node.path)) state.expanded.delete(node.path);
       else state.expanded.add(node.path);
       renderTree();
@@ -280,10 +295,10 @@
 
     row.append(toggle, makeTreeIcon(), label);
     wrapper.append(row);
-    if (state.expanded.has(node.path) && node.children.length) {
+    if (expanded && hasChildDirectories) {
       const children = document.createElement("div");
       children.className = "tree-children";
-      node.children.forEach(child => children.append(makeTreeNode(child, depth + 1)));
+      childDirectories.forEach(child => children.append(makeTreeNode(child, depth + 1)));
       wrapper.append(children);
     }
     return wrapper;

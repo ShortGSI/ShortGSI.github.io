@@ -9,7 +9,7 @@ This repository deploys the Worker named `shortgsi`, matching the existing `shor
 In Workers Builds, leave the build command blank and set the deploy command to:
 
 ```sh
-npx --yes wrangler@latest d1 migrations apply shortgsi-downloads --remote && npx --yes wrangler@latest deploy
+npm run deploy
 ```
 
 The first command applies any unapplied database migrations. The second deploys the Worker and its static assets. Keep the Cloudflare GitHub integration connected to this repository and production branch `main`.

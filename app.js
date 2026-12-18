@@ -16,6 +16,7 @@
     expanded: new Set([""]),
     noteCache: new Map(),
     downloadStats: null,
+    metadataStale: false,
     repositoryReadme: undefined,
     treeRoot: {name:"ShortGSI", path:"", children:[], loaded:false}
   };
@@ -134,6 +135,7 @@
       if (response.status === 429) throw new Error("Hugging Face is rate-limiting requests. Try again shortly.");
       throw new Error("Hugging Face returned HTTP " + response.status + ".");
     }
+    if (response.headers.get("X-ShortGSI-Stale") === "1") state.metadataStale = true;
     const data = await response.json();
     if (!Array.isArray(data)) throw new Error("Unexpected response from the file index.");
     return {entries:data, next:nextPageFromLink(response.headers.get("Link"))};
@@ -652,6 +654,7 @@
     const requestId = ++state.requestId;
     state.path = path || "";
     state.entries = [];
+    state.metadataStale = false;
     el.search.value = "";
     renderBreadcrumbs();
     el.count.textContent = "Loading…";
@@ -690,6 +693,9 @@
         el.status.textContent = "Ready · Counters unavailable";
       }
       await treePromise;
+      if (requestId === state.requestId && state.metadataStale) {
+        el.status.textContent = "Ready · showing saved listing (Hugging Face rate-limited)";
+      }
     } catch (error) {
       if (requestId !== state.requestId) return;
       renderMessage("Could not load directory", error.message || "An unexpected error occurred.", () => loadFolder(state.path, false));

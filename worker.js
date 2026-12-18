@@ -14,6 +14,131 @@ function errorResponse(message, status = 502) {
   });
 }
 
+const HF_DIRECTORY_CACHE_TTL_SECONDS = 180;
+const HF_DIRECTORY_STALE_TTL_SECONDS = 1800;
+const hfDirectoryInflight = new Map();
+
+function rewriteDatasetPagination(linkHeader, requestOrigin) {
+  return linkHeader
+    ? linkHeader.replaceAll(
+        "https://huggingface.co/api/datasets/ItsErstic/ShortGSI/tree/main",
+        requestOrigin + "/api/hf"
+      )
+    : null;
+}
+
+function cachedDatasetResponse(record, requestOrigin, stale = false) {
+  const headers = new Headers({
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": CACHE_CONTROL,
+    "X-Content-Type-Options": "nosniff",
+    "X-ShortGSI-Cache": stale ? "STALE" : "HIT"
+  });
+  const link = rewriteDatasetPagination(record.link_header, requestOrigin);
+  if (link) headers.set("Link", link);
+  if (stale) headers.set("X-ShortGSI-Stale", "1");
+  return new Response(record.response_body, {status:200, headers});
+}
+
+async function fetchDatasetDirectory(request, target, requestOrigin, env) {
+  if (request.method !== "GET") {
+    return proxy(request, target, requestOrigin, true);
+  }
+
+  const cacheKey = target.toString();
+  const now = Math.floor(Date.now() / 1000);
+  let cachedRecord = null;
+
+  if (env.DB) {
+    try {
+      await ensureCounterSchema(env.DB);
+      cachedRecord = await env.DB.prepare(
+        "SELECT response_body, link_header, cached_at, expires_at, stale_until FROM hf_directory_cache WHERE cache_key = ?1"
+      ).bind(cacheKey).first();
+    } catch (_) {
+      cachedRecord = null;
+    }
+  }
+
+  if (cachedRecord && Number(cachedRecord.expires_at) > now) {
+    return cachedDatasetResponse(cachedRecord, requestOrigin, false);
+  }
+
+  const existingRequest = hfDirectoryInflight.get(cacheKey);
+  if (existingRequest) {
+    const sharedResponse = await existingRequest;
+    return sharedResponse.clone();
+  }
+
+  const fetchPromise = (async () => {
+    let upstream;
+    try {
+      const headers = new Headers({
+        "Accept": request.headers.get("Accept") || "application/json",
+        "User-Agent": "ShortGSI-Worker/1.0"
+      });
+      if (env.HF_TOKEN) headers.set("Authorization", "Bearer " + env.HF_TOKEN);
+      upstream = await fetch(target.toString(), {
+        method: "GET",
+        headers,
+        redirect: "follow"
+      });
+    } catch (error) {
+      if (cachedRecord && Number(cachedRecord.stale_until) > now) {
+        return cachedDatasetResponse(cachedRecord, requestOrigin, true);
+      }
+      return errorResponse("Unable to reach Hugging Face: " + String(error));
+    }
+
+    if (upstream.ok) {
+      const body = await upstream.text();
+      const linkHeader = upstream.headers.get("Link");
+      if (env.DB) {
+        try {
+          const expiresAt = now + HF_DIRECTORY_CACHE_TTL_SECONDS;
+          const staleUntil = now + HF_DIRECTORY_STALE_TTL_SECONDS;
+          await env.DB.prepare(
+            "INSERT INTO hf_directory_cache (cache_key, response_body, link_header, cached_at, expires_at, stale_until) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(cache_key) DO UPDATE SET response_body = excluded.response_body, link_header = excluded.link_header, cached_at = excluded.cached_at, expires_at = excluded.expires_at, stale_until = excluded.stale_until"
+          ).bind(cacheKey, body, linkHeader, now, expiresAt, staleUntil).run();
+        } catch (_) {
+          // A cache write failure must not prevent a valid live listing from loading.
+        }
+      }
+      const headers = new Headers({
+        "Content-Type": upstream.headers.get("Content-Type") || "application/json; charset=utf-8",
+        "Cache-Control": CACHE_CONTROL,
+        "X-Content-Type-Options": "nosniff",
+        "X-ShortGSI-Cache": "MISS"
+      });
+      const rewrittenLink = rewriteDatasetPagination(linkHeader, requestOrigin);
+      if (rewrittenLink) headers.set("Link", rewrittenLink);
+      return new Response(body, {status:upstream.status, headers});
+    }
+
+    if ((upstream.status === 429 || upstream.status >= 500) &&
+        cachedRecord && Number(cachedRecord.stale_until) > now) {
+      return cachedDatasetResponse(cachedRecord, requestOrigin, true);
+    }
+
+    const responseHeaders = new Headers(upstream.headers);
+    responseHeaders.set("Cache-Control", CACHE_CONTROL);
+    responseHeaders.set("X-Content-Type-Options", "nosniff");
+    return new Response(upstream.body, {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: responseHeaders
+    });
+  })();
+
+  hfDirectoryInflight.set(cacheKey, fetchPromise);
+  try {
+    const result = await fetchPromise;
+    return result.clone();
+  } finally {
+    hfDirectoryInflight.delete(cacheKey);
+  }
+}
+
 async function proxy(request, target, requestOrigin, rewriteLinks = false) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return errorResponse("Method not allowed.", 405);
@@ -85,6 +210,12 @@ async function ensureCounterSchema(db) {
       ).run();
       await db.prepare(
         "CREATE INDEX IF NOT EXISTS idx_download_counts_updated_at ON download_counts(updated_at)"
+      ).run();
+      await db.prepare(
+        "CREATE TABLE IF NOT EXISTS hf_directory_cache (cache_key TEXT PRIMARY KEY NOT NULL, response_body TEXT NOT NULL, link_header TEXT, cached_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, stale_until INTEGER NOT NULL)"
+      ).run();
+      await db.prepare(
+        "CREATE INDEX IF NOT EXISTS idx_hf_directory_cache_expiry ON hf_directory_cache(expires_at)"
       ).run();
     })();
   }
@@ -202,7 +333,7 @@ export default {
       const suffix = url.pathname.slice("/api/hf".length);
       const target = new URL(DATASET_API_BASE + suffix);
       target.search = url.search;
-      return proxy(request, target, url.origin, true);
+      return fetchDatasetDirectory(request, target, url.origin, env);
     }
 
     if (url.pathname.startsWith("/api/hf-raw/")) {

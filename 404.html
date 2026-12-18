@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="ShortGSI file index.">
+  <title>ShortGSI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js?v=clean-paths-1" defer></script>
+</head>
+<body>
+  <header class="toolbar">
+    <input id="search" class="search-field" type="search" placeholder="Search this folder" aria-label="Search this folder">
+    <nav id="breadcrumbs" class="breadcrumbs" aria-label="Breadcrumbs"></nav>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar" aria-label="Folder tree">
+      <div id="tree" class="tree">
+        <div class="tree-loading">Loading folders…</div>
+      </div>
+    </aside>
+    <main class="main-panel">
+      <div id="current-location" class="location-line">/</div>
+      <div class="table-head" id="table-head">
+        <button type="button" data-sort="name" class="sort-heading name-heading">Name <span class="sort-mark">⌄</span></button>
+        <button type="button" data-sort="date" class="sort-heading date-heading">Last modified <span class="sort-mark"></span></button>
+        <button type="button" data-sort="size" class="sort-heading size-heading">Size <span class="sort-mark"></span></button>
+      </div>
+      <div id="file-list" class="file-list" aria-live="polite">
+        <div class="loading-state">Loading directory…</div>
+      </div>
+      <div class="list-footer">
+        <span id="entry-count">Loading…</span>
+        <span id="status-text">Connecting</span>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

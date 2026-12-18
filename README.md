@@ -4,7 +4,7 @@ Static file index for the ShortGSI dataset, deployed as the Cloudflare Worker `s
 
 ## File tree loading
 
-Each browser page refresh requests one complete recursive tree from `/api/file-tree`. The browser builds its folder tree and directory listings locally from that one snapshot. Folder navigation and expanding/collapsing the sidebar do not issue additional Hugging Face tree requests.
+Each browser page refresh makes one browser request to `/api/file-tree` for the complete recursive tree. The Worker follows any upstream pagination internally. The browser builds its folder tree and directory listings locally from that one snapshot. Folder navigation and expanding/collapsing the sidebar do not issue additional Hugging Face tree requests.
 
 The Worker caches the complete tree centrally in D1 for 3 minutes and can serve the last saved tree for up to 30 minutes if Hugging Face returns HTTP 429 or a server error. Browser-facing responses remain `no-store`; the cache exists only inside the Worker/D1 layer.
 

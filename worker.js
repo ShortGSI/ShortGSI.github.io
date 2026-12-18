@@ -313,10 +313,6 @@ async function streamDownload(request, env, encodedPath, source = "dataset") {
   });
 }
 
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-
 const HF_FULL_TREE_TTL_SECONDS = 180;
 const HF_FULL_TREE_STALE_SECONDS = 1800;
 let fullTreeInflight = null;
@@ -396,7 +392,7 @@ async function fetchFullDatasetTree(request, env) {
         allEntries.push(...page);
 
         const link = upstream.headers.get("Link") || "";
-        const match = link.match(/<([^>]+)>\\s*;\\s*rel="?next"?/i);
+        const match = link.match(/<([^>]+)>\s*;\s*rel="?next"?/i);
         nextUrl = match ? match[1] : null;
         if (nextUrl) {
           const parsed = new URL(nextUrl);
@@ -451,6 +447,10 @@ async function fetchFullDatasetTree(request, env) {
     fullTreeInflight = null;
   }
 }
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
 
     if (url.pathname === "/api/file-tree") {
       return fetchFullDatasetTree(request, env);

@@ -4,7 +4,6 @@
   const OWNER = "ItsErstic";
   const REPO = "ShortGSI";
   const REVISION = "main";
-  const API_ROOT = "/api/hf";
   const HF_ROOT = "https://huggingface.co/datasets/" + OWNER + "/" + REPO;
 
   const state = {
@@ -123,39 +122,6 @@
 
   function dateValue(entry) {
     return entry.lastCommit?.date || entry.last_commit?.date || entry.mtime || entry.uploadedAt || "";
-  }
-
-  function nextPageFromLink(header) {
-    if (!header) return null;
-    const match = header.match(/<([^>]+)>\s*;\s*rel="?next"?/i);
-    return match ? match[1] : null;
-  }
-
-  async function getPage(url) {
-    const response = await fetch(url, {headers:{Accept:"application/json"}, cache:"no-store"});
-    if (!response.ok) {
-      if (response.status === 404) throw new Error("This directory does not exist.");
-      if (response.status === 429) throw new Error("Hugging Face is rate-limiting requests. Try again shortly.");
-      throw new Error("Hugging Face returned HTTP " + response.status + ".");
-    }
-    if (response.headers.get("X-ShortGSI-Stale") === "1") state.metadataStale = true;
-    const data = await response.json();
-    if (!Array.isArray(data)) throw new Error("Unexpected response from the file index.");
-    return {entries:data, next:nextPageFromLink(response.headers.get("Link"))};
-  }
-
-  async function getAllEntries(url) {
-    const entries = [];
-    let next = url;
-    let pageCount = 0;
-    while (next) {
-      const result = await getPage(next);
-      entries.push(...result.entries);
-      next = result.next;
-      pageCount += 1;
-      if (pageCount > 100) throw new Error("This directory has too many pages to display.");
-    }
-    return entries;
   }
 
   function makeSvg(kind) {

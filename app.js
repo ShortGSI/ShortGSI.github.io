@@ -4,7 +4,7 @@
   const OWNER = "ItsErstic";
   const REPO = "ShortGSI";
   const REVISION = "main";
-  const API_ROOT = "https://huggingface.co/api/datasets/" + OWNER + "/" + REPO + "/tree/" + REVISION;
+  const API_ROOT = "/api/hf";
   const HF_ROOT = "https://huggingface.co/datasets/" + OWNER + "/" + REPO;
 
   const state = {
@@ -54,7 +54,7 @@
 
   async function getRepositoryReadme() {
     if (state.repositoryReadme !== undefined) return state.repositoryReadme;
-    const url = "https://api.github.com/repos/ShortRifter/ShortGSI/contents/README.md?ref=main";
+    const url = "/api/github-readme";
     try {
       const response = await fetch(url, {
         headers: {Accept:"application/vnd.github+json"},
@@ -79,7 +79,7 @@
   }
 
   function rawUrl(path) {
-    return HF_ROOT + "/resolve/" + REVISION + "/" + encodePath(path);
+    return "/api/hf-raw/" + encodePath(path);
   }
 
   function entryName(entry) {

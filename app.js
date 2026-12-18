@@ -15,6 +15,7 @@
     direction: 1,
     expanded: new Set([""]),
     noteCache: new Map(),
+    downloadStats: null,
     repositoryReadme: undefined,
     treeRoot: {name:"ShortGSI", path:"", children:[], loaded:false}
   };
@@ -48,8 +49,10 @@
   }
 
   function fileUrl(path, entry) {
-    if (entry && entry.download_url) return entry.download_url;
-    return HF_ROOT + "/resolve/" + REVISION + "/" + encodePath(path) + "?download=true";
+    if (entry && entry.download_url && entry.download_url.includes("raw.githubusercontent.com/ShortRifter/ShortGSI/")) {
+      return "/download-github-readme?download=true";
+    }
+    return "/download/" + encodePath(path) + "?download=true";
   }
 
   async function getRepositoryReadme() {
@@ -529,9 +532,35 @@
       let result = 0;
       if (state.sort === "size") result = (Number(a.size)||0) - (Number(b.size)||0);
       else if (state.sort === "date") result = new Date(dateValue(a) || 0) - new Date(dateValue(b) || 0);
+      else if (state.sort === "downloads") result = downloadCountForEntry(a) - downloadCountForEntry(b);
       else result = entryName(a).localeCompare(entryName(b), undefined, {numeric:true, sensitivity:"base"});
       return result * state.direction;
     });
+  }
+
+  async function fetchDownloadStats(path) {
+    const params = new URLSearchParams({path:path || ""});
+    const response = await fetch("/api/download-stats?" + params.toString(), {cache:"no-store"});
+    if (!response.ok) throw new Error("Download statistics are unavailable.");
+    const data = await response.json();
+    if (!data.enabled || !Array.isArray(data.files)) return null;
+    return new Map(data.files.map(item => [
+      normalizeDatasetPath(item.file_path).toLocaleLowerCase(),
+      Number(item.download_count) || 0
+    ]));
+  }
+
+  function downloadCountForEntry(entry) {
+    if (!state.downloadStats) return null;
+    const path = normalizeDatasetPath(fullPathForEntry(entry)).toLocaleLowerCase();
+    if (isFolder(entry)) {
+      let total = 0;
+      for (const [filePath, count] of state.downloadStats) {
+        if (filePath.startsWith(path + "/")) total += count;
+      }
+      return total;
+    }
+    return state.downloadStats.get(path) || 0;
   }
 
   function makeRow(entry, parentRow, notesForListing) {
@@ -576,8 +605,13 @@
     size.className = "entry-size";
     size.textContent = parentRow || folder ? "—" : formatSize(entry.size);
 
-    // Keep the three listing columns first; the expanded notes span the row beneath them.
-    row.append(nameCell, date, size);
+    const downloads = document.createElement("span");
+    downloads.className = "entry-downloads";
+    const downloadCount = parentRow ? null : downloadCountForEntry(entry);
+    downloads.textContent = downloadCount === null ? "—" : downloadCount.toLocaleString();
+
+    // Keep the four listing columns first; expanded notes span the row beneath them.
+    row.append(nameCell, date, size, downloads);
     if (infoController) row.append(infoController.element);
     return row;
   }
@@ -642,8 +676,17 @@
       }
       if (requestId !== state.requestId) return;
       state.entries = entries;
+      state.downloadStats = null;
       renderEntries();
       el.status.textContent = "Ready";
+      try {
+        const stats = await fetchDownloadStats(state.path);
+        if (requestId !== state.requestId) return;
+        state.downloadStats = stats;
+        renderEntries();
+      } catch (_) {
+        state.downloadStats = null;
+      }
       await treePromise;
     } catch (error) {
       if (requestId !== state.requestId) return;

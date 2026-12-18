@@ -113,7 +113,7 @@ button { color: inherit; }
 }
 .table-head, .file-row {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) 190px 100px;
+  grid-template-columns: minmax(220px, 1fr) 170px 90px 105px;
   align-items: center;
   column-gap: 10px;
   padding: 0 17px 0 14px;
@@ -140,7 +140,7 @@ button { color: inherit; }
 }
 .sort-heading:hover { color: #333; }
 .sort-heading .sort-mark { color: #bbb; font-size: 14px; }
-.size-heading { justify-content: flex-end; }
+ .size-heading, .downloads-heading { justify-content: flex-end; }
 .file-list { min-height: 0; }
 .file-row {
   min-height: 37px;
@@ -164,7 +164,8 @@ button { color: inherit; }
 }
 .entry-name:hover { color: #168ac5; text-decoration: underline; }
 .entry-date, .entry-size { color: #999; font-size: 12px; }
-.entry-size { text-align: right; }
+.entry-size, .entry-downloads { text-align: right; }
+.entry-downloads { color: #888; font-size: 12px; font-variant-numeric: tabular-nums; }
 .file-info {
   grid-column: 1 / -1;
   margin: -1px 0 9px 26px;
@@ -231,7 +232,7 @@ button { color: inherit; }
   .crumb { max-width: 100px; }
   .sidebar { width: 185px; flex-basis: 185px; }
   .workspace { min-height: calc(100vh - 49px); height: auto; }
-  .table-head, .file-row { grid-template-columns: minmax(120px, 1fr) 100px 65px; column-gap: 6px; padding-left: 9px; padding-right: 9px; }
+  .table-head, .file-row { grid-template-columns: minmax(120px, 1fr) 95px 55px 78px; column-gap: 6px; padding-left: 9px; padding-right: 9px; }
   .date-heading, .entry-date { font-size: 10px; }
   .date-heading { white-space: normal; }
 }
@@ -240,7 +241,7 @@ button { color: inherit; }
   .tree { font-size: 11px; }
   .tree-children { margin-left: 9px; }
   .date-heading, .entry-date { display: none; }
-  .table-head, .file-row { grid-template-columns: minmax(100px, 1fr) 65px; }
+  .table-head, .file-row { grid-template-columns: minmax(100px, 1fr) 55px 66px; }
   .search-field { width: 105px; }
 }
 

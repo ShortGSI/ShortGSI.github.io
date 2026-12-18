@@ -57,9 +57,122 @@ async function proxy(request, target, requestOrigin, rewriteLinks = false) {
   });
 }
 
+
+function jsonResponse(value, status = 200) {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": CACHE_CONTROL,
+      "X-Content-Type-Options": "nosniff"
+    }
+  });
+}
+
+function validDatasetPath(path) {
+  if (typeof path !== "string" || path.startsWith("/") || path.includes("\\") || path.includes("\0")) return false;
+  if (!path) return true;
+  return path.split("/").every(part => part && part !== "." && part !== "..");
+}
+
+async function getDownloadStats(request, env) {
+  if (request.method !== "GET") return errorResponse("Method not allowed.", 405);
+  if (!env.DB) return jsonResponse({enabled:false, files:[]});
+  const url = new URL(request.url);
+  const path = url.searchParams.get("path") || "";
+  if (!validDatasetPath(path)) return errorResponse("Invalid directory path.", 400);
+
+  try {
+    const result = await env.DB.prepare(
+      "SELECT file_path, download_count FROM download_counts WHERE (?1 = '' OR file_path = ?1 OR substr(file_path, 1, length(?1) + 1) = ?1 || '/')"
+    ).bind(path).all();
+    return jsonResponse({enabled:true, files:result.results || []});
+  } catch (error) {
+    return errorResponse("Could not read download statistics: " + String(error), 500);
+  }
+}
+
+async function streamDownload(request, env, encodedPath, source = "dataset") {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return errorResponse("Method not allowed.", 405);
+  }
+
+  let path;
+  try {
+    path = encodedPath.split("/").map(part => decodeURIComponent(part)).join("/");
+  } catch (_) {
+    return errorResponse("Invalid download path.", 400);
+  }
+  if (!validDatasetPath(path) || !path) return errorResponse("Invalid download path.", 400);
+
+  const base = source === "github" ? "https://raw.githubusercontent.com/ShortRifter/ShortGSI/main/" : DATASET_RAW_BASE;
+  const target = new URL(base + encodedPath);
+  const requestUrl = new URL(request.url);
+  target.search = requestUrl.search;
+
+  const headers = new Headers({
+    "Accept": request.headers.get("Accept") || "*/*",
+    "User-Agent": "ShortGSI-Worker/1.0"
+  });
+  for (const header of ["Range","If-Range"]) {
+    const value = request.headers.get(header);
+    if (value) headers.set(header,value);
+  }
+
+  let upstream;
+  try {
+    upstream = await fetch(target.toString(), {
+      method: request.method,
+      headers,
+      redirect: "follow"
+    });
+  } catch (error) {
+    return errorResponse("Unable to reach the download host: " + String(error));
+  }
+
+  const responseHeaders = new Headers(upstream.headers);
+  responseHeaders.set("Cache-Control", CACHE_CONTROL);
+  responseHeaders.set("X-Content-Type-Options", "nosniff");
+
+  // Count one successful download start. Subsequent byte-range resume/chunk
+  // requests are not counted again unless they begin at byte zero.
+  const range = request.headers.get("Range");
+  const isInitialRange = !range || /^bytes=0-/.test(range);
+  if (request.method === "GET" && (upstream.status === 200 || upstream.status === 206) && isInitialRange && env.DB) {
+    try {
+      await env.DB.prepare(
+        "INSERT INTO download_counts (file_path, download_count, updated_at) VALUES (?1, 1, CURRENT_TIMESTAMP) ON CONFLICT(file_path) DO UPDATE SET download_count = download_count + 1, updated_at = CURRENT_TIMESTAMP"
+      ).bind(path).run();
+      responseHeaders.set("X-Download-Counter", "recorded");
+    } catch (_) {
+      responseHeaders.set("X-Download-Counter", "unavailable");
+    }
+  } else if (!env.DB) {
+    responseHeaders.set("X-Download-Counter", "not-configured");
+  }
+
+  return new Response(upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: responseHeaders
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === "/api/download-stats") {
+      return getDownloadStats(request, env);
+    }
+
+    if (url.pathname.startsWith("/download/")) {
+      return streamDownload(request, env, url.pathname.slice("/download/".length));
+    }
+
+    if (url.pathname === "/download-github-readme") {
+      return streamDownload(request, env, "README.md", "github");
+    }
 
     if (url.pathname === "/api/hf" || url.pathname.startsWith("/api/hf/")) {
       const suffix = url.pathname.slice("/api/hf".length);

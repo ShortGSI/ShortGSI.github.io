@@ -3,6 +3,13 @@
   "name": "shortgsi-site",
   "main": "./worker.js",
   "compatibility_date": "2026-12-18",
+  // Add the D1 binding after creating the database in Cloudflare:
+  // "d1_databases": [{
+  //   "binding": "DB",
+  //   "database_name": "shortgsi-downloads",
+  //   "database_id": "PASTE_DATABASE_UUID_HERE",
+  //   "migrations_dir": "migrations"
+  // }],
   "assets": {
     "directory": ".",
     "binding": "ASSETS",

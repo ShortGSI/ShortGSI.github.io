@@ -4,15 +4,22 @@ Static file index for the ShortGSI dataset.
 
 ## Cloudflare Workers deployment
 
-This repository is prepared for Cloudflare Workers Static Assets with Workers Builds.
+This repository is deployed as a Cloudflare Worker with Static Assets. GitHub `main` is the source branch.
 
-1. Open Cloudflare Dashboard → **Workers & Pages** → **Create application**.
-2. Choose **GitHub**, connect the GitHub account or organization, and select `ShortGSI/ShortGSI.github.io`.
-3. Configure the Worker with the production branch `main`.
-4. Leave the build command blank for this plain HTML site. Keep the deploy command as `npx wrangler deploy`.
-5. Select **Save and Deploy**. The Worker will be available on its assigned `workers.dev` hostname.
-6. Future pushes to `main` will trigger deployments through Workers Builds.
+## Download counters (D1 setup required)
 
-The root `wrangler.jsonc` serves the repository root as static assets and uses the custom `404.html` fallback. The root `_headers` file instructs Workers Static Assets not to store browser/intermediary copies of site responses.
+ShortGSI records successful download starts per file and shows folder totals (the sum of downloads for files anywhere below that folder). The counter does not claim to verify that the client received every byte. Initial byte-range requests are counted; follow-up range chunks are not.
 
-The GitHub Pages workflow is intentionally retained as a fallback during migration. Disable GitHub Pages only after the Worker deployment is live and verified.
+To enable persistent counters:
+
+1. In Cloudflare Dashboard, open **Storage & databases → D1 SQL Database** and create a database named `shortgsi-downloads`.
+2. Copy the database UUID.
+3. Add the D1 binding shown in the comments in `wrangler.jsonc`, using binding name `DB` and the UUID you copied.
+4. Apply the schema from `migrations/0001_create_download_counts.sql` to that D1 database. You can use the D1 Console in the dashboard, or run `npx wrangler d1 execute shortgsi-downloads --remote --file=migrations/0001_create_download_counts.sql` after authenticating Wrangler to the same Cloudflare account.
+5. Commit the updated `wrangler.jsonc`. Workers Builds will redeploy the Worker with the D1 binding.
+
+Until the D1 database is bound and the migration is applied, the site continues to work but displays `—` in the Downloads column and does not record counts.
+
+## Cache policy
+
+The root `_headers` file asks browsers and intermediary caches not to store site responses.

@@ -478,8 +478,13 @@
   }
 
   function queueMoveSelected() {
-    const items = Array.from(state.selectedItems.values());
-    if (!items.length) return;
+    const selected = Array.from(state.selectedItems.values());
+    if (!selected.length) return;
+    // Moving a selected folder already carries all of its descendants.
+    const selectedFolders = selected.filter(item => item.kind === "folder").map(item => item.path);
+    const items = selected.filter(item =>
+      !selectedFolders.some(folder => folder !== item.path && item.path.startsWith(folder + "/"))
+    );
     let added = 0;
     for (const item of items) {
       const itemParent = item.path.split("/").slice(0, -1).join("/");

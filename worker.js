@@ -448,9 +448,209 @@ async function fetchFullDatasetTree(request, env) {
   }
 }
 
+
+const SOURCEFORGE_FILES_BASE = "https://sourceforge.net/projects/shortgsi/files/";
+const SOURCEFORGE_CACHE_TTL_MS = 60000;
+const sourceForgeDirectoryCache = new Map();
+
+function validSourceForgePath(path) {
+  if (typeof path !== "string" || path.startsWith("/") || path.includes("\\") || path.includes("\0")) return false;
+  if (!path) return true;
+  const allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_ +.,=+#~@!()-[]";
+  return path.split("/").every(part =>
+    part && part !== "." && part !== ".." && part.length <= 255 &&
+    Array.from(part).every(character => allowed.includes(character)) &&
+    !part.startsWith(".") && !part.startsWith(" ") && !part.endsWith(" ")
+  );
+}
+
+function encodeSourceForgePath(path) {
+  return path.split("/").filter(Boolean).map(part => encodeURIComponent(part)).join("/");
+}
+
+function decodeSourceForgeHtml(value) {
+  return String(value || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, "\"")
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function sourceForgeImmediateChild(candidatePath, currentPath) {
+  const parts = String(candidatePath || "").split("/").filter(Boolean);
+  const current = currentPath ? currentPath.split("/").filter(Boolean) : [];
+  if (!parts.length) return null;
+
+  const startsWithCurrent = current.every((part, index) => parts[index] === part);
+  const remainder = startsWithCurrent ? parts.slice(current.length) : (parts.length === 1 ? parts : []);
+  if (remainder.length !== 1) return null;
+  return remainder[0];
+}
+
+function parseSourceForgeJson(payload, currentPath) {
+  const candidates = [
+    Array.isArray(payload) ? payload : null,
+    payload && payload.files,
+    payload && payload.items,
+    payload && payload.entries,
+    payload && payload.data && payload.data.files,
+    payload && payload.data && payload.data.items,
+    payload && payload.directory && payload.directory.files
+  ];
+  const records = candidates.find(Array.isArray);
+  if (!records) return null;
+
+  const byPath = new Map();
+  for (const item of records) {
+    if (!item || typeof item !== "object") continue;
+    const raw = item.path || item.full_path || item.relative_path || item.name || item.title;
+    const child = sourceForgeImmediateChild(raw, currentPath);
+    if (!child) continue;
+
+    const type = String(item.type || item.kind || item.mode || "").toLowerCase();
+    const isDirectory = item.is_dir === true || item.isdir === true ||
+      item.isDirectory === true || item.directory === true ||
+      /dir|folder/.test(type) || String(raw || "").endsWith("/");
+    const fullPath = currentPath ? currentPath + "/" + child : child;
+    byPath.set(fullPath, {
+      name: child,
+      path: fullPath,
+      type: isDirectory ? "directory" : "file",
+      size: Number(item.size) || 0
+    });
+  }
+  return Array.from(byPath.values()).sort((a, b) =>
+    (a.type === b.type ? 0 : a.type === "directory" ? -1 : 1) ||
+    a.name.localeCompare(b.name, undefined, {numeric:true, sensitivity:"base"})
+  );
+}
+
+function parseSourceForgeHtml(html, currentPath) {
+  const prefix = "/projects/shortgsi/files/";
+  const byPath = new Map();
+  const anchorPattern = /<a\b[^>]*?href\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
+
+  while ((match = anchorPattern.exec(html)) !== null) {
+    const rawHref = match[1] || match[2] || "";
+    if (!rawHref) continue;
+
+    let target;
+    try {
+      target = new URL(rawHref.replace(/&amp;/g, "&"), SOURCEFORGE_FILES_BASE);
+    } catch (_) {
+      continue;
+    }
+    if (target.hostname !== "sourceforge.net" || !target.pathname.startsWith(prefix)) continue;
+
+    let encodedPath = target.pathname.slice(prefix.length);
+    const isDownloadLink = /\/download\/?$/.test(encodedPath);
+    if (isDownloadLink) encodedPath = encodedPath.replace(/\/download\/?$/, "");
+
+    let candidatePath;
+    try {
+      candidatePath = encodedPath.split("/").filter(Boolean).map(decodeURIComponent).join("/");
+    } catch (_) {
+      continue;
+    }
+    const child = sourceForgeImmediateChild(candidatePath, currentPath);
+    if (!child) continue;
+
+    const rowStart = html.lastIndexOf("<tr", match.index);
+    const rowEnd = html.indexOf("</tr>", match.index);
+    const row = rowStart >= 0 && rowEnd >= 0 ? html.slice(rowStart, rowEnd + 5) : "";
+    const isDirectory = !isDownloadLink &&
+      (target.pathname.endsWith("/") || /folder|directory|fa-folder/i.test(row));
+    const fullPath = currentPath ? currentPath + "/" + child : child;
+    const name = decodeSourceForgeHtml(match[3]) || child;
+
+    byPath.set(fullPath, {
+      name,
+      path: fullPath,
+      type: isDirectory ? "directory" : "file",
+      size: 0
+    });
+  }
+
+  return Array.from(byPath.values()).sort((a, b) =>
+    (a.type === b.type ? 0 : a.type === "directory" ? -1 : 1) ||
+    a.name.localeCompare(b.name, undefined, {numeric:true, sensitivity:"base"})
+  );
+}
+
+async function listSourceForgeFolders(request) {
+  if (request.method !== "GET") return errorResponse("Method not allowed.", 405);
+
+  const url = new URL(request.url);
+  const path = url.searchParams.get("path") || "";
+  if (!validSourceForgePath(path)) return errorResponse("Invalid SourceForge folder path.", 400);
+
+  const cached = sourceForgeDirectoryCache.get(path);
+  if (cached && cached.expiresAt > Date.now()) {
+    return jsonResponse({path, entries:cached.entries, cached:true});
+  }
+
+  const encodedPath = encodeSourceForgePath(path);
+  const upstreamUrl = SOURCEFORGE_FILES_BASE + (encodedPath ? encodedPath + "/" : "") + "?format=json";
+
+  let upstream;
+  try {
+    upstream = await fetch(upstreamUrl, {
+      method:"GET",
+      headers:{
+        "Accept":"application/json, text/html;q=0.9, */*;q=0.8",
+        "User-Agent":"Mozilla/5.0 (compatible; ShortGSI-DirectoryBrowser/1.0)",
+        "Referer":SOURCEFORGE_FILES_BASE
+      },
+      redirect:"follow"
+    });
+  } catch (error) {
+    return errorResponse("Unable to reach SourceForge: " + String(error));
+  }
+
+  if (!upstream.ok) {
+    return errorResponse(
+      upstream.status === 404 ? "That folder does not exist on SourceForge." :
+      "SourceForge returned HTTP " + upstream.status + ".",
+      upstream.status === 404 ? 404 : 502
+    );
+  }
+
+  const body = await upstream.text();
+  let entries = null;
+  try {
+    entries = parseSourceForgeJson(JSON.parse(body), path);
+  } catch (_) {
+    entries = null;
+  }
+  if (entries === null) entries = parseSourceForgeHtml(body, path);
+
+  if (!entries.length && !/<html|<table|files_name_h/i.test(body)) {
+    return errorResponse("SourceForge returned an unexpected directory listing.");
+  }
+
+  sourceForgeDirectoryCache.set(path, {
+    entries,
+    expiresAt:Date.now() + SOURCEFORGE_CACHE_TTL_MS
+  });
+
+  return jsonResponse({path, entries, cached:false});
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname === "/api/sourceforge/folders") {
+      return listSourceForgeFolders(request);
+    }
 
     if (url.pathname === "/api/file-tree") {
       return fetchFullDatasetTree(request, env);

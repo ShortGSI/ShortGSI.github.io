@@ -26,3 +26,6 @@ Workers Builds uses `npm run deploy` on pushes to `main`.
 Open \`/upload/\` on the ShortGSI site to browse the SourceForge File Release System from its project root, select a destination folder, enter a direct HTTP(S) download URL, choose whether to extract the archive, and dispatch the existing GitHub Actions mirror workflow.
 
 The launcher uses a fine-grained GitHub personal access token with **Actions: read and write** permission, limited to \`ShortRifter/ShortGSI\`. The token is entered into the page for the dispatch request only; it is not saved in browser storage or sent to the ShortGSI Worker. The page sends it directly to the GitHub API and clears the field after the request.
+
+
+The uploader now supports a reviewed bulk action plan: create folders, queue direct-URL file uploads (with optional archive extraction), delete selected files or empty folders, and move selected files/folders. Actions are shown in order before a single GitHub Actions dispatch. Folder deletion is non-recursive; empty a folder first. A failed batch may have completed earlier steps, so review the preview carefully.

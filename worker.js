@@ -539,12 +539,28 @@ function parseSourceForgeHtml(html, currentPath) {
   let match;
 
   while ((match = anchorPattern.exec(html)) !== null) {
-    const rawHref = match[1] || match[2] || "";
-    if (!rawHref) continue;
+    const rawHref = (match[1] || match[2] || "").replace(/&amp;/g, "&");
+    const anchorText = decodeSourceForgeHtml(match[3] || "");
+
+    // Only the actual file-list table is authoritative. Page chrome, the
+    // "Download Latest Version" widget, and JS template placeholders are not
+    // entries in the selected directory.
+    if (!rawHref || /[{}]/.test(rawHref) || /[{}]/.test(anchorText)) continue;
+    if (/download latest version/i.test(anchorText)) continue;
+
+    const rowStart = html.lastIndexOf("<tr", match.index);
+    const previousRowEnd = html.lastIndexOf("</tr>", match.index);
+    const rowEnd = html.indexOf("</tr>", match.index);
+    if (rowStart < 0 || rowStart < previousRowEnd || rowEnd < match.index) continue;
+
+    const row = html.slice(rowStart, rowEnd + 5);
+    if (!/<td\b/i.test(row)) continue;
+    const rowText = decodeSourceForgeHtml(row);
+    if (/download latest version/i.test(rowText) || /\{\{[^}]+\}\}/.test(rowText)) continue;
 
     let target;
     try {
-      target = new URL(rawHref.replace(/&amp;/g, "&"), SOURCEFORGE_FILES_BASE);
+      target = new URL(rawHref, SOURCEFORGE_FILES_BASE);
     } catch (_) {
       continue;
     }
@@ -554,29 +570,39 @@ function parseSourceForgeHtml(html, currentPath) {
     const isDownloadLink = /\/download\/?$/.test(encodedPath);
     if (isDownloadLink) encodedPath = encodedPath.replace(/\/download\/?$/, "");
 
+    // Do not mistake generic project-level paths, actions, or links for
+    // immediate children of the directory currently being browsed.
+    if (!encodedPath || /[{}]/.test(encodedPath)) continue;
+
     let candidatePath;
     try {
       candidatePath = encodedPath.split("/").filter(Boolean).map(decodeURIComponent).join("/");
     } catch (_) {
       continue;
     }
+
     const child = sourceForgeImmediateChild(candidatePath, currentPath);
-    if (!child) continue;
+    if (!child || /[{}]/.test(child) || /download latest version/i.test(child)) continue;
 
-    const rowStart = html.lastIndexOf("<tr", match.index);
-    const rowEnd = html.indexOf("</tr>", match.index);
-    const row = rowStart >= 0 && rowEnd >= 0 ? html.slice(rowStart, rowEnd + 5) : "";
-    const isDirectory = !isDownloadLink &&
-      (target.pathname.endsWith("/") || /folder|directory|fa-folder/i.test(row));
+    // In SourceForge's legacy table, folders link to a trailing-slash path;
+    // files link to their /download endpoint or a non-slash file path.
+    const isDirectory = !isDownloadLink && target.pathname.endsWith("/");
     const fullPath = currentPath ? currentPath + "/" + child : child;
-    const name = decodeSourceForgeHtml(match[3]) || child;
+    const name = anchorText || child;
+    if (!name || /^(parent folder|download|info)$/i.test(name)) continue;
 
-    byPath.set(fullPath, {
-      name,
+    const existing = byPath.get(fullPath);
+    const entry = {
+      name: child,
       path: fullPath,
       type: isDirectory ? "directory" : "file",
       size: 0
-    });
+    };
+
+    // Prefer the directory link if multiple table links point to one entry.
+    if (!existing || (isDirectory && existing.type !== "directory")) {
+      byPath.set(fullPath, entry);
+    }
   }
 
   return Array.from(byPath.values()).sort((a, b) =>
@@ -584,7 +610,6 @@ function parseSourceForgeHtml(html, currentPath) {
     a.name.localeCompare(b.name, undefined, {numeric:true, sensitivity:"base"})
   );
 }
-
 async function listSourceForgeFolders(request) {
   if (request.method !== "GET") return errorResponse("Method not allowed.", 405);
 

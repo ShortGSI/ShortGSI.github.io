@@ -1,6 +1,8 @@
 "use strict";
 
 (() => {
+  const TOKEN_STORAGE_KEY = "shortgsi.github-token.v1";
+
   const state = {
     path: "",
     selectedPath: "",
@@ -22,12 +24,49 @@
     downloadUrl: document.getElementById("download-url"),
     extract: document.getElementById("extract"),
     token: document.getElementById("github-token"),
+    rememberToken: document.getElementById("remember-token"),
+    clearToken: document.getElementById("clear-token"),
     launch: document.getElementById("launch"),
     status: document.getElementById("status")
   };
 
   function displayPath(path) {
     return path ? "/" + path + "/" : "/ (project root)";
+  }
+
+  function saveTokenPreference() {
+    try {
+      if (el.rememberToken.checked) {
+        const value = el.token.value.trim();
+        if (value) localStorage.setItem(TOKEN_STORAGE_KEY, value);
+        else localStorage.removeItem(TOKEN_STORAGE_KEY);
+      } else {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+      }
+      return true;
+    } catch (_) {
+      showStatus("This browser blocked local storage. The token will only remain available until this page is closed.", "error");
+      return false;
+    }
+  }
+
+  function restoreTokenPreference() {
+    try {
+      const saved = localStorage.getItem(TOKEN_STORAGE_KEY);
+      if (saved) {
+        el.token.value = saved;
+        el.rememberToken.checked = true;
+      }
+    } catch (_) {
+      el.rememberToken.checked = false;
+    }
+  }
+
+  function clearTokenPreference() {
+    try { localStorage.removeItem(TOKEN_STORAGE_KEY); } catch (_) {}
+    el.token.value = "";
+    el.rememberToken.checked = false;
+    showStatus("Saved token cleared from this browser.", "");
   }
 
   function encodePath(path) {
@@ -291,20 +330,25 @@
       const runUrl = dispatchData && (dispatchData.html_url ||
         (dispatchData.workflow_run_id ? "https://github.com/ShortRifter/ShortGSI/actions/runs/" + dispatchData.workflow_run_id : ""));
       addLink(el.status, runUrl || "https://github.com/ShortRifter/ShortGSI/actions/workflows/mirror-sourceforge.yml", runUrl ? "Open this run ↗" : "Open workflow runs ↗");
-      el.form.reset();
+      el.downloadUrl.value = "";
+      el.extract.checked = false;
       el.selectedPath.textContent = displayPath(state.selectedPath);
       el.destinationSummary.textContent = displayPath(state.selectedPath);
     } catch (error) {
       showStatus(error.message || "Could not dispatch the workflow.", "error");
     } finally {
-      // Keep the personal access token in memory only for the duration of one dispatch.
-      el.token.value = "";
+      // The token remains available when the user opted to remember it on this device.
+      if (el.rememberToken.checked) saveTokenPreference();
+      else el.token.value = "";
       el.launch.disabled = false;
       el.launch.innerHTML = 'Start upload workflow <span aria-hidden="true">→</span>';
     }
   }
 
   el.search.addEventListener("input", renderEntries);
+  el.token.addEventListener("input", saveTokenPreference);
+  el.rememberToken.addEventListener("change", saveTokenPreference);
+  el.clearToken.addEventListener("click", clearTokenPreference);
   el.refresh.addEventListener("click", () => loadDirectory(state.path, false));
   el.selectFolder.addEventListener("click", selectCurrentFolder);
   el.form.addEventListener("submit", dispatchWorkflow);
@@ -315,6 +359,7 @@
     loadDirectory(path, false);
   });
 
+  restoreTokenPreference();
   el.selectedPath.textContent = displayPath(state.selectedPath);
   el.destinationSummary.textContent = displayPath(state.selectedPath);
   loadDirectory(new URLSearchParams(location.search).get("path") || "", false);

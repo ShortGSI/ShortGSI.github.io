@@ -257,7 +257,7 @@
           headers:{
             "Accept":"application/vnd.github+json",
             "Authorization":"Bearer " + token,
-            "X-GitHub-Api-Version":"2022-11-28",
+            "X-GitHub-Api-Version":"2026-03-10",
             "Content-Type":"application/json"
           },
           body:JSON.stringify({
@@ -272,7 +272,10 @@
         }
       );
 
-      if (response.status !== 204) {
+      let dispatchData = null;
+      if (response.status === 200) {
+        dispatchData = await response.json().catch(() => null);
+      } else if (response.status !== 204) {
         let detail = "";
         try {
           const body = await response.json();
@@ -285,7 +288,9 @@
       }
 
       showStatus("Workflow dispatched successfully. The download and SourceForge upload are now running in GitHub Actions.", "success");
-      addLink(el.status, "https://github.com/ShortRifter/ShortGSI/actions/workflows/mirror-sourceforge.yml", "Open workflow runs ↗");
+      const runUrl = dispatchData && (dispatchData.html_url ||
+        (dispatchData.workflow_run_id ? "https://github.com/ShortRifter/ShortGSI/actions/runs/" + dispatchData.workflow_run_id : ""));
+      addLink(el.status, runUrl || "https://github.com/ShortRifter/ShortGSI/actions/workflows/mirror-sourceforge.yml", runUrl ? "Open this run ↗" : "Open workflow runs ↗");
       el.form.reset();
       el.selectedPath.textContent = displayPath(state.selectedPath);
       el.destinationSummary.textContent = displayPath(state.selectedPath);

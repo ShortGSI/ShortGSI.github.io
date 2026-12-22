@@ -598,16 +598,19 @@ async function listSourceForgeFolders(request) {
   }
 
   const encodedPath = encodeSourceForgePath(path);
-  const upstreamUrl = SOURCEFORGE_FILES_BASE + (encodedPath ? encodedPath + "/" : "") + "?format=json";
+  // SourceForge's public File Release System browser is an HTML page.
+  // Do not append the guessed "?format=json" parameter: it returns HTTP 404
+  // on the live ShortGSI project even though the normal folder page exists.
+  const upstreamUrl = SOURCEFORGE_FILES_BASE + (encodedPath ? encodedPath + "/" : "");
 
   let upstream;
   try {
     upstream = await fetch(upstreamUrl, {
       method:"GET",
       headers:{
-        "Accept":"application/json, text/html;q=0.9, */*;q=0.8",
-        "User-Agent":"Mozilla/5.0 (compatible; ShortGSI-DirectoryBrowser/1.0)",
-        "Referer":SOURCEFORGE_FILES_BASE
+        "Accept":"text/html,application/xhtml+xml,application/json;q=0.8,*/*;q=0.7",
+        "User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Referer":"https://sourceforge.net/projects/shortgsi/"
       },
       redirect:"follow"
     });
@@ -616,24 +619,33 @@ async function listSourceForgeFolders(request) {
   }
 
   if (!upstream.ok) {
-    return errorResponse(
-      upstream.status === 404 ? "That folder does not exist on SourceForge." :
-      "SourceForge returned HTTP " + upstream.status + ".",
-      upstream.status === 404 ? 404 : 502
-    );
+    const status = upstream.status;
+    const detail = status === 404
+      ? (path ? "The SourceForge folder was not found: " + path : "SourceForge could not return the ShortGSI project file listing.")
+      : "SourceForge returned HTTP " + status + " while listing " + (path || "the project root") + ".";
+    return errorResponse(detail, status === 404 ? 404 : 502);
   }
 
   const body = await upstream.text();
   let entries = null;
-  try {
-    entries = parseSourceForgeJson(JSON.parse(body), path);
-  } catch (_) {
-    entries = null;
+
+  // Accept JSON if SourceForge changes the response format in the future,
+  // but use the normal HTML file-browser page as the primary source.
+  const contentType = upstream.headers.get("Content-Type") || "";
+  if (contentType.includes("json") || /^[\s]*[\[{]/.test(body)) {
+    try {
+      entries = parseSourceForgeJson(JSON.parse(body), path);
+    } catch (_) {
+      entries = null;
+    }
   }
   if (entries === null) entries = parseSourceForgeHtml(body, path);
 
-  if (!entries.length && !/<html|<table|files_name_h/i.test(body)) {
-    return errorResponse("SourceForge returned an unexpected directory listing.");
+  if (!entries.length) {
+    const looksLikeSourceForgePage = /sourceforge\.net|ShortGSI Files|files_name_h|<html/i.test(body);
+    if (!looksLikeSourceForgePage) {
+      return errorResponse("SourceForge returned an unexpected response instead of its file browser.");
+    }
   }
 
   sourceForgeDirectoryCache.set(path, {

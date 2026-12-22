@@ -1,0 +1,147 @@
+:root {
+  color-scheme: light;
+  --ink: #202a35;
+  --muted: #7a8794;
+  --line: #e3e8ee;
+  --surface: #ffffff;
+  --page: #f5f7fa;
+  --accent: #267fa7;
+  --accent-soft: #eff8fc;
+  --hover: #f3f8fb;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { background: var(--page); color: var(--ink); font: 14px/1.5 Ubuntu, Roboto, Arial, sans-serif; }
+button, input { font: inherit; }
+button { color: inherit; }
+a { color: var(--accent); }
+.topbar {
+  height: 58px; display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; padding: 0 max(22px, calc((100vw - 1240px) / 2));
+  background: #fff; border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
+.brand-mark {
+  width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px;
+  background: #eaf4f8; color: #247da2; font-size: 18px; font-weight: 700;
+}
+.brand-copy { display: flex; flex-direction: column; font-size: 15px; font-weight: 700; line-height: 1.1; }
+.brand-caption { margin-top: 4px; color: var(--muted); font-size: 9px; letter-spacing: 1.1px; font-weight: 500; }
+.top-link { color: #637180; font-size: 12px; text-decoration: none; }
+.top-link:hover { color: var(--accent); }
+.page { max-width: 1240px; margin: 0 auto; padding: 34px 22px 44px; }
+.page-heading { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 23px; }
+.eyebrow { margin: 0 0 7px; color: #7d8b98; font-size: 10px; letter-spacing: 1.3px; font-weight: 700; }
+h1 { margin: 0; color: #182531; font-size: clamp(27px, 4vw, 36px); line-height: 1.15; letter-spacing: -0.7px; }
+.lead { max-width: 620px; margin: 9px 0 0; color: #71808e; font-size: 14px; }
+.root-badge, .workflow-badge {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 11px;
+  border: 1px solid var(--line); border-radius: 7px; background: #fff;
+  color: #667482; font: 11px/1.4 "Ubuntu Mono", Consolas, monospace;
+}
+.root-dot { width: 7px; height: 7px; border-radius: 50%; background: #53a477; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(340px, .8fr); gap: 18px; align-items: start; }
+.panel {
+  min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); box-shadow: 0 3px 14px rgba(30,48,64,.035);
+}
+.panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 19px 13px; }
+.panel-heading .eyebrow { margin-bottom: 4px; }
+h2 { margin: 0; color: #253342; font-size: 17px; font-weight: 700; }
+.quiet-button {
+  padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px;
+  background: #fff; color: #657382; font-size: 11px; cursor: pointer;
+}
+.quiet-button:hover { background: #f7fafc; }
+.breadcrumbs {
+  display: flex; align-items: center; gap: 6px; min-height: 38px; overflow: auto;
+  padding: 7px 19px; border-top: 1px solid #f0f2f5; border-bottom: 1px solid #eef1f4;
+  white-space: nowrap;
+}
+.crumb { padding: 2px 0; border: 0; background: transparent; color: #748290; font-size: 11px; cursor: pointer; }
+.crumb:hover { color: var(--accent); }
+.crumb.current { color: #293847; font-weight: 700; cursor: default; }
+.crumb-sep { color: #b7c0c8; }
+.browser-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 19px; }
+.search {
+  display: flex; align-items: center; gap: 7px; width: min(280px, 100%);
+  padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; color: #99a4ae;
+}
+.search input { width: 100%; height: 31px; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 11px; }
+.folder-count { color: #929eaa; font-size: 10px; white-space: nowrap; }
+.list-header, .folder-row { display: grid; grid-template-columns: minmax(0,1fr) 90px; align-items: center; gap: 12px; padding: 0 19px; }
+.list-header { height: 29px; border-top: 1px solid #f0f2f5; border-bottom: 1px solid #eef1f4; background: #fafbfd; color: #8995a0; font-size: 10px; }
+.folder-list { max-height: 460px; min-height: 220px; overflow: auto; }
+.folder-row { min-height: 42px; border-bottom: 1px solid #f1f3f6; font-size: 12px; }
+.folder-row:hover { background: var(--hover); }
+.folder-name { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.folder-icon { flex: 0 0 auto; color: #bd9b51; font-size: 16px; }
+.folder-open { overflow: hidden; padding: 4px 0; border: 0; background: transparent; color: #334455; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.folder-open:hover { color: var(--accent); text-decoration: underline; }
+.file-icon { color: #a4afb9; }
+.entry-type { color: #98a3ad; font-size: 10px; text-align: right; }
+.state { padding: 35px 19px; color: #83909c; font-size: 12px; }
+.state.error { color: #a64c4c; }
+.browser-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 13px 19px; border-top: 1px solid #edf0f3; background: #fbfcfd;
+}
+.current-folder { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.current-folder strong { overflow-wrap: anywhere; color: #364655; font: 11px/1.4 "Ubuntu Mono", Consolas, monospace; }
+.muted { color: #8b98a4; font-size: 10px; }
+.primary-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 36px; padding: 8px 13px; border: 1px solid #247da2; border-radius: 6px;
+  background: #267fa7; color: #fff; font-size: 11px; font-weight: 700; cursor: pointer;
+}
+.primary-button:hover { border-color: #1e6f91; background: #216f91; }
+.primary-button:disabled { opacity: .55; cursor: not-allowed; }
+.selection-note { padding: 0 19px 14px; color: #8b98a4; font-size: 10px; }
+.selection-note strong { color: #536575; font-weight: 500; }
+.launch-panel { padding-bottom: 18px; }
+.launch-panel form { padding: 3px 19px 0; }
+.workflow-badge { padding: 5px 8px; font: 10px/1.4 Ubuntu, sans-serif; }
+.field-label { display: block; margin: 12px 0 6px; color: #465564; font-size: 11px; font-weight: 700; }
+.text-input {
+  display: block; width: 100%; height: 38px; padding: 0 10px; border: 1px solid #dce3e9;
+  border-radius: 6px; outline: 0; background: #fff; color: #263645; font-size: 12px;
+}
+.text-input:focus { border-color: #75b4cf; box-shadow: 0 0 0 3px rgba(38,127,167,.09); }
+.field-help { margin: 6px 0 0; color: #8a96a1; font-size: 10px; line-height: 1.55; }
+.field-help code { color: #566777; font-size: 10px; }
+.check-row { display: flex; align-items: flex-start; gap: 9px; margin: 18px 0; cursor: pointer; }
+.check-row input { width: 15px; height: 15px; margin: 2px 0 0; accent-color: var(--accent); }
+.check-row span { display: flex; flex-direction: column; gap: 3px; }
+.check-row strong { color: #425262; font-size: 11px; }
+.check-row small { color: #8a96a1; font-size: 10px; line-height: 1.5; }
+.destination-summary { display: flex; flex-direction: column; gap: 4px; margin: 17px 0; padding: 11px 12px; border: 1px solid #e8eef2; border-radius: 7px; background: #f8fbfc; }
+.destination-summary strong { color: #344656; font: 11px/1.5 "Ubuntu Mono", Consolas, monospace; overflow-wrap: anywhere; }
+.token-area { padding-top: 10px; border-top: 1px solid #edf0f3; }
+.token-link { display: inline-block; margin-top: 7px; font-size: 10px; text-decoration: none; }
+.token-link:hover { text-decoration: underline; }
+.launch-button { width: 100%; margin-top: 18px; min-height: 41px; }
+.privacy-note { margin: 9px 0 0; color: #9aa4ad; font-size: 9px; line-height: 1.5; }
+.status { margin: 14px 19px 0; padding: 10px 11px; border: 1px solid #e1e8ed; border-radius: 6px; background: #f8fbfc; color: #536575; font-size: 11px; }
+.status.error { border-color: #efdede; background: #fff8f8; color: #9b4c4c; }
+.status.success { border-color: #dcebe2; background: #f7fcf8; color: #44785b; }
+.status a { margin-left: 4px; color: inherit; font-weight: 700; }
+.page-note { margin: 15px 2px 0; color: #9aa4ad; font-size: 10px; }
+.page-note a { color: #728b9a; text-decoration: none; }
+.page-note a:hover { text-decoration: underline; }
+@media (max-width: 900px) {
+  .workspace { grid-template-columns: 1fr; }
+  .folder-list { max-height: 360px; }
+}
+@media (max-width: 560px) {
+  .topbar { height: 52px; padding: 0 14px; }
+  .page { padding: 24px 13px 34px; }
+  .page-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .root-badge { font-size: 10px; }
+  .panel-heading { padding-left: 14px; padding-right: 14px; }
+  .breadcrumbs, .browser-toolbar { padding-left: 14px; padding-right: 14px; }
+  .list-header, .folder-row { padding-left: 14px; padding-right: 14px; }
+  .browser-footer { align-items: flex-start; flex-direction: column; padding-left: 14px; padding-right: 14px; }
+  .selection-note { padding-left: 14px; padding-right: 14px; }
+  .launch-panel form { padding-left: 14px; padding-right: 14px; }
+  .status { margin-left: 14px; margin-right: 14px; }
+}

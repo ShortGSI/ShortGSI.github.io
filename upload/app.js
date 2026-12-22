@@ -441,6 +441,27 @@
         const detail = document.createElement("small");
         detail.textContent = "Replace contents · " + new TextEncoder().encode(action.content).length + " bytes";
         description.append(detail);
+
+        const preview = document.createElement("details");
+        preview.className = "edit-preview";
+        const summary = document.createElement("summary");
+        summary.textContent = "Preview before / after";
+        const columns = document.createElement("div");
+        columns.className = "edit-preview-grid";
+        for (const [label, value] of [
+          ["Before", action.before || ""],
+          ["After", action.content]
+        ]) {
+          const column = document.createElement("section");
+          const heading = document.createElement("span");
+          heading.textContent = label;
+          const code = document.createElement("pre");
+          code.textContent = value;
+          column.append(heading, code);
+          columns.append(column);
+        }
+        preview.append(summary, columns);
+        description.append(preview);
       }
       const remove = document.createElement("button");
       remove.type = "button";
@@ -538,7 +559,7 @@
     if (existing) {
       existing.content = content;
       renderActionPlan();
-    } else if (!addPlanAction({type:"edit_file", path, content})) {
+    } else if (!addPlanAction({type:"edit_file", path, content, before:state.originalFileContent})) {
       return;
     }
     el.fileEditor.close();
@@ -668,7 +689,10 @@
       (destructive ? "\n\nThis plan permanently deletes files or empty folders. Check the preview before continuing." : "");
     if (!window.confirm(message)) return;
 
-    const payload = state.actionPlan.map(action => ({...action}));
+    const payload = state.actionPlan.map(action => {
+      const {before, ...dispatchAction} = action;
+      return dispatchAction;
+    });
     const actionsJson = JSON.stringify(payload);
     if (actionsJson.length > 60000) {
       return showStatus("This action plan is too large to dispatch. Split it into smaller batches.", "error");

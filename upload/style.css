@@ -145,3 +145,52 @@ h2 { margin: 0; color: #253342; font-size: 17px; font-weight: 700; }
   .launch-panel form { padding-left: 14px; padding-right: 14px; }
   .status { margin-left: 14px; margin-right: 14px; }
 }
+
+.token-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+.remember-token {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+}
+.remember-token input {
+  width: 14px;
+  height: 14px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+.remember-token span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.remember-token strong {
+  color: #536575;
+  font-size: 10px;
+}
+.remember-token small {
+  color: #929eaa;
+  font-size: 9px;
+  line-height: 1.4;
+}
+.clear-token {
+  flex: 0 0 auto;
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: #8a6262;
+  font-size: 9px;
+  cursor: pointer;
+}
+.clear-token:hover { background: #fff8f8; border-color: #e8caca; }
+@media (max-width: 420px) {
+  .token-actions { align-items: flex-start; flex-direction: column; }
+}

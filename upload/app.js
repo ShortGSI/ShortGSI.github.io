@@ -173,7 +173,7 @@
 
   function updateSelectionControls() {
     const count = state.selectedItems.size;
-    el.selectedCount.textContent = count + (count === 1 ? " selected" : " selected");
+    el.selectedCount.textContent = count + " selected";
     el.queueDelete.disabled = count === 0;
     el.queueMove.disabled = count === 0;
   }
@@ -482,8 +482,8 @@
     if (!items.length) return;
     let added = 0;
     for (const item of items) {
-      if (item.path === state.path || item.path.startsWith(state.path ? state.path + "/" : "\u0000")) {
-        showStatus("A selected item is already in this destination or cannot be moved into itself.", "error");
+      if (item.path === state.path || (item.kind === "folder" && state.path.startsWith(item.path + "/"))) {
+        showStatus("A folder cannot be moved into itself or one of its own subfolders.", "error");
         continue;
       }
       const action = {type:"move", source:item.path, destination:state.path};

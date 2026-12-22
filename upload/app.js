@@ -9,7 +9,8 @@
     entries: [],
     selectedItems: new Map(),
     actionPlan: [],
-    requestId: 0
+    requestId: 0,
+    visibleEntries: []
   };
 
   const el = {
@@ -21,9 +22,9 @@
     destinationSummary: document.getElementById("destination-summary"),
     list: document.getElementById("folder-list"),
     refresh: document.getElementById("refresh"),
-    selectFolder: document.getElementById("select-folder"),
+    selectAll: document.getElementById("select-all"),
     newFolderName: document.getElementById("new-folder-name"),
-    queueCreateFolder: document.getElementById("queue-create-folder"),
+    newFileName: document.getElementById("new-file-name"),
     queueDelete: document.getElementById("queue-delete"),
     queueMove: document.getElementById("queue-move"),
     selectedCount: document.getElementById("selected-count"),
@@ -33,7 +34,6 @@
     token: document.getElementById("github-token"),
     rememberToken: document.getElementById("remember-token"),
     clearToken: document.getElementById("clear-token"),
-    launch: document.getElementById("launch"),
     planCount: document.getElementById("plan-count"),
     planList: document.getElementById("plan-list"),
     clearPlan: document.getElementById("clear-plan"),
@@ -176,6 +176,11 @@
     el.selectedCount.textContent = count + " selected";
     el.queueDelete.disabled = count === 0;
     el.queueMove.disabled = count === 0;
+    document.body.classList.toggle("has-selection", count > 0);
+    const paths = state.visibleEntries.map(entry => String(entry.path || "").replace(/^\\/+|\\/+$/g, ""));
+    const selected = paths.filter(path => state.selectedItems.has(path)).length;
+    el.selectAll.checked = paths.length > 0 && selected === paths.length;
+    el.selectAll.indeterminate = selected > 0 && selected < paths.length;
   }
 
   function renderEntries() {
@@ -190,6 +195,7 @@
       String(a.name || "").localeCompare(String(b.name || ""), undefined, {numeric:true, sensitivity:"base"})
     );
 
+    state.visibleEntries = entries;
     el.list.replaceChildren();
     if (state.path) {
       const parent = document.createElement("div");
@@ -280,6 +286,9 @@
   async function loadDirectory(path, pushHistory, forceRefresh = false) {
     const requestId = ++state.requestId;
     state.path = path || "";
+    state.selectedPath = state.path;
+    el.selectedPath.textContent = displayPath(state.selectedPath);
+    el.destinationSummary.textContent = displayPath(state.selectedPath);
     el.search.value = "";
     renderBreadcrumbs();
     el.list.replaceChildren();
@@ -289,7 +298,6 @@
     el.list.append(loading);
     el.count.textContent = "Loading…";
     el.refresh.disabled = true;
-    el.selectFolder.disabled = true;
 
     if (pushHistory) {
       const nextUrl = state.path ? "?path=" + encodeURIComponent(state.path) : location.pathname;
@@ -310,7 +318,6 @@
       state.entries = data.entries;
       renderEntries();
       el.count.textContent += data.cached ? " · cached" : "";
-      el.selectFolder.disabled = false;
     } catch (error) {
       if (requestId !== state.requestId) return;
       const box = document.createElement("div");
@@ -331,14 +338,6 @@
 
   function navigate(path) {
     loadDirectory(path, true);
-  }
-
-  function selectCurrentFolder() {
-    state.selectedPath = state.path;
-    const display = displayPath(state.selectedPath);
-    el.selectedPath.textContent = display;
-    el.destinationSummary.textContent = display;
-    showStatus("Destination selected: " + display, "");
   }
 
   function validateDownloadUrl(value) {
@@ -378,6 +377,7 @@
 
   function describeAction(action) {
     if (action.type === "create_folder") return "Create folder · " + displayPath(action.path);
+    if (action.type === "create_file") return "Create empty file · /" + action.path;
     if (action.type === "delete_file") return "Delete file · /" + action.path;
     if (action.type === "delete_folder") return "Delete empty folder · /" + action.path;
     if (action.type === "move") {
@@ -403,7 +403,7 @@
     if (!count) {
       const empty = document.createElement("div");
       empty.className = "plan-empty";
-      empty.textContent = "Your queued actions will appear here.";
+      empty.textContent = "New files, folders, uploads, moves, and deletes will appear here.";
       el.planList.append(empty);
       return;
     }
@@ -454,6 +454,27 @@
     if (addPlanAction({type:"create_folder", path})) {
       el.newFolderName.value = "";
       showStatus("Folder creation added to the plan.", "");
+    }
+  }
+
+  function queueCreateFile() {
+    let name;
+    try { name = validateFolderName(el.newFileName.value); }
+    catch (error) { showStatus(error.message.replace("folder name", "file name"), "error"); return; }
+    if (state.entries.some(entry => String(entry.name || "") === name)) {
+      showStatus("An item with that name already exists in this folder.", "error");
+      return;
+    }
+    const path = joinPath(state.path, name);
+    if (state.actionPlan.some(action =>
+      (action.type === "create_file" || action.type === "create_folder") && action.path === path
+    )) {
+      showStatus("That path is already in the pending changes.", "error");
+      return;
+    }
+    if (addPlanAction({type:"create_file", path})) {
+      el.newFileName.value = "";
+      showStatus("Empty file added to pending changes.", "");
     }
   }
 
@@ -601,23 +622,56 @@
   el.rememberToken.addEventListener("change", saveTokenPreference);
   el.clearToken.addEventListener("click", clearTokenPreference);
   el.refresh.addEventListener("click", () => loadDirectory(state.path, false, true));
-  el.selectFolder.addEventListener("click", selectCurrentFolder);
-  el.queueCreateFolder.addEventListener("click", queueCreateFolder);
   el.newFolderName.addEventListener("keydown", event => {
     if (event.key === "Enter") {
       event.preventDefault();
       queueCreateFolder();
     }
   });
+  el.newFileName.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      queueCreateFile();
+    }
+  });
   el.queueDelete.addEventListener("click", queueDeleteSelected);
   el.queueMove.addEventListener("click", queueMoveSelected);
   el.form.addEventListener("submit", queueUpload);
+  el.selectAll.addEventListener("change", () => {
+    state.visibleEntries.forEach(entry => {
+      const path = String(entry.path || "").replace(/^\\/+|\\/+$/g, "");
+      if (el.selectAll.checked) state.selectedItems.set(path, {path, kind:isFolder(entry) ? "folder" : "file"});
+      else state.selectedItems.delete(path);
+    });
+    renderEntries();
+  });
   el.clearPlan.addEventListener("click", () => {
     state.actionPlan = [];
     renderActionPlan();
     showStatus("Action plan cleared.", "");
   });
   el.executePlan.addEventListener("click", executePlan);
+  document.addEventListener("keydown", event => {
+    const target = event.target;
+    const typing = target && (target.matches("input, textarea, select") || target.isContentEditable);
+    if (event.key === "/" && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      el.search.focus();
+    } else if ((event.key === "Delete" || event.key === "Backspace") && !typing && state.selectedItems.size) {
+      event.preventDefault();
+      queueDeleteSelected();
+    } else if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && state.actionPlan.length) {
+      event.preventDefault();
+      executePlan();
+    } else if (event.key === "Escape" && state.selectedItems.size) {
+      state.selectedItems.clear();
+      renderEntries();
+    } else if (event.altKey && event.key.toLowerCase() === "m" && state.selectedItems.size) {
+      event.preventDefault();
+      queueMoveSelected();
+    }
+  });
+
   window.addEventListener("popstate", event => {
     const path = event.state && typeof event.state.path === "string"
       ? event.state.path

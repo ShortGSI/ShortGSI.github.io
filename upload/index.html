@@ -3,147 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f9ff">
-  <meta name="description" content="Choose a SourceForge folder and launch a ShortGSI mirror workflow.">
-  <title>Upload to SourceForge — ShortGSI</title>
+  <meta name="theme-color" content="#f7faf8">
+  <meta name="description" content="Manage ShortGSI SourceForge files in one reviewed batch.">
+  <title>SourceForge file manager — ShortGSI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/upload/style.css">
   <script src="/upload/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="/" aria-label="ShortGSI home">
-      <span class="brand-mark">S</span>
-      <span class="brand-copy">ShortGSI<span class="brand-caption">SOURCEFORGE UPLOADER</span></span>
+      <span class="brand-mark" aria-hidden="true">S</span>
+      <span class="brand-copy">ShortGSI<span class="brand-caption">FILE MANAGER</span></span>
     </a>
-    <a class="top-link" href="/">Back to files</a>
+    <div class="topbar-actions"><span class="connection-label"><span class="connection-dot"></span> SourceForge FRS</span><a class="top-link" href="/">Back to files</a></div>
   </header>
-
   <main class="page">
     <section class="page-heading">
-      <div>
-        <p class="eyebrow">MIRROR WORKFLOW</p>
-        <h1>Upload to SourceForge</h1>
-        <p class="lead">Select items, queue changes, review the complete plan, then run everything in one workflow.</p>
-      </div>
-      <div class="root-badge"><span class="root-dot"></span> /home/frs/project/shortgsi/</div>
+      <div><p class="eyebrow">PROJECT STORAGE</p><h1>File manager</h1><p class="lead">Organize files and queue uploads. Apply everything together when the plan looks right.</p></div>
+      <div class="root-badge"><span class="root-dot"></span><span>PROJECT ROOT</span><code>/home/frs/project/shortgsi/</code></div>
     </section>
-
     <div class="workspace">
-      <section class="panel browser-panel" aria-label="SourceForge folder browser">
-        <div class="panel-heading">
-          <div>
-            <p class="eyebrow">STEP 1</p>
-            <h2>SourceForge file manager</h2>
-          </div>
-          <button id="refresh" class="quiet-button" type="button">Refresh</button>
+      <section class="surface-card browser-panel" aria-label="SourceForge file browser">
+        <div class="card-heading"><div class="heading-copy"><p class="section-label">BROWSE</p><h2>Project files</h2><p id="current-path" class="path-caption">/ (project root)</p></div>
+          <button id="refresh" class="icon-button" type="button" aria-label="Refresh folder" title="Refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2-2a7 7 0 0 0 12.4 3"/></svg></button>
         </div>
-
-        <nav id="breadcrumbs" class="breadcrumbs" aria-label="SourceForge path"></nav>
+        <nav id="breadcrumbs" class="breadcrumbs" aria-label="Folder path"></nav>
         <div class="browser-toolbar">
-          <label class="search">
-            <span aria-hidden="true">⌕</span>
-            <input id="search" type="search" placeholder="Filter this folder…" autocomplete="off" aria-label="Filter this folder">
-          </label>
+          <label class="search-field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m16 16 4.2 4.2"/></svg><input id="search" type="search" placeholder="Search this folder" autocomplete="off" aria-label="Search this folder"><kbd>/</kbd></label>
           <span id="folder-count" class="folder-count">Loading…</span>
         </div>
-
-        <div class="selection-toolbar">
-          <div class="create-folder-control">
-            <input id="new-folder-name" class="compact-input" type="text" maxlength="255" placeholder="New folder name" aria-label="New folder name">
-            <button id="queue-create-folder" class="quiet-button" type="button">＋ Create folder</button>
-          </div>
-          <div class="selection-actions">
-            <span id="selected-count" class="selected-count">0 selected</span>
-            <button id="queue-delete" class="quiet-button danger-button" type="button" disabled>Delete selected</button>
-            <button id="queue-move" class="quiet-button" type="button" disabled>Move selected here</button>
-          </div>
+        <div class="quick-actions" aria-label="Create items in this folder">
+          <label class="quick-input"><span class="quick-symbol folder-symbol" aria-hidden="true">▰</span><input id="new-folder-name" type="text" maxlength="255" placeholder="New folder · Enter" aria-label="New folder name"></label>
+          <label class="quick-input"><span class="quick-symbol file-symbol" aria-hidden="true">▤</span><input id="new-file-name" type="text" maxlength="255" placeholder="New empty file · Enter" aria-label="New file name"></label>
         </div>
-
-        <div class="list-header">
-          <span>Name</span><span>Type</span>
+        <div class="selection-toolbar" aria-live="polite"><span id="selected-count" class="selected-count">0 selected</span>
+          <div class="selection-actions"><span class="selection-hint">Open a destination folder, then move here.</span><button id="queue-move" class="tonal-button" type="button" disabled>Move here</button><button id="queue-delete" class="text-button danger-button" type="button" disabled>Delete</button></div>
         </div>
-        <div id="folder-list" class="folder-list" aria-live="polite">
-          <div class="state">Connecting to SourceForge…</div>
-        </div>
-
-        <div class="browser-footer">
-          <div class="current-folder">
-            <span class="muted">Current folder</span>
-            <strong id="current-path">/</strong>
-          </div>
-          <button id="select-folder" class="primary-button" type="button" disabled>Select this folder</button>
-        </div>
-        <div class="selection-note">Selected destination: <strong id="selected-path">/ (project root)</strong></div>
+        <div class="list-header"><label class="select-all-label"><input id="select-all" type="checkbox" aria-label="Select all visible entries"><span>Name</span></label><span>Type</span></div>
+        <div id="folder-list" class="folder-list" aria-live="polite" tabindex="0"><div class="state">Connecting to SourceForge…</div></div>
+        <div class="browser-footer"><div class="destination-label"><span class="footer-label">UPLOAD / MOVE DESTINATION</span><strong id="selected-path">/ (project root)</strong></div><span class="auto-destination"><span class="destination-dot"></span> Follows the open folder</span></div>
       </section>
-
-      <section class="panel launch-panel" aria-label="Add file upload to the action plan">
-        <div class="panel-heading">
-          <div>
-            <p class="eyebrow">STEP 2</p>
-            <h2>Add file to plan</h2>
+      <aside class="right-column">
+        <section class="surface-card upload-panel" aria-label="Upload files from a link">
+          <div class="card-heading"><div class="heading-copy"><p class="section-label">ADD TO BATCH</p><h2>Upload from a link</h2><p>Paste a direct URL and press Enter.</p></div><span class="card-icon" aria-hidden="true">↑</span></div>
+          <form id="upload-form">
+            <label class="field-label" for="download-url">Direct download URL</label>
+            <input id="download-url" class="outlined-input" type="url" inputmode="url" placeholder="https://example.com/rom.zip" autocomplete="url" required>
+            <div class="inline-option"><input id="extract" type="checkbox"><label for="extract"><strong>Extract archive</strong><span>ZIP, GZ, XZ, TAR.GZ, TAR.XZ, or TAR</span></label></div>
+            <div class="destination-chip"><span class="destination-dot"></span><span>Destination</span><strong id="destination-summary">/ (project root)</strong></div>
+            <button class="visually-hidden" type="submit" tabindex="-1" aria-hidden="true">Add upload</button>
+            <p class="keyboard-hint"><kbd>Enter</kbd> queues the upload. No separate add button.</p>
+          </form>
+        </section>
+        <details class="surface-card access-panel" id="github-access">
+          <summary><span class="access-icon" aria-hidden="true">⌘</span><span class="access-summary"><strong>GitHub access</strong><small>Credentials used to launch the batch</small></span><svg class="summary-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <div class="access-content">
+            <label class="field-label" for="github-token">Fine-grained personal access token</label><input id="github-token" class="outlined-input" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+            <label class="remember-token" for="remember-token"><input id="remember-token" type="checkbox" checked><span>Remember on this device</span></label>
+            <div class="access-actions"><a class="text-link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create token</a><button id="clear-token" class="text-button" type="button">Clear saved token</button></div>
+            <p class="field-help">Give this token Actions: read and write access to <code>ShortRifter/ShortGSI</code>. SourceForge credentials stay in GitHub repository secrets.</p>
           </div>
-          <span class="workflow-badge">GitHub Actions</span>
-        </div>
-
-        <form id="upload-form">
-          <label class="field-label" for="download-url">Direct download URL</label>
-          <input id="download-url" class="text-input" type="text" inputmode="url" placeholder="https://example.com/rom.zip" autocomplete="url" required>
-          <p class="field-help">Queue a new file upload. It will run together with the other changes after you review the action plan.</p>
-
-          <label class="check-row" for="extract">
-            <input id="extract" type="checkbox">
-            <span><strong>Extract archive</strong><small>Unpack ZIP, GZ, XZ, TAR.GZ, TAR.XZ, or TAR before uploading.</small></span>
-          </label>
-
-          <div class="destination-summary">
-            <span class="muted">Upload destination</span>
-            <strong id="destination-summary">/ (project root)</strong>
-          </div>
-
-          <div class="token-area">
-            <label class="field-label" for="github-token">GitHub fine-grained token</label>
-            <input id="github-token" class="text-input" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
-            <div class="token-actions">
-              <label class="remember-token" for="remember-token">
-                <input id="remember-token" type="checkbox" checked>
-                <span><strong>Remember token on this device</strong><small>Saved only in this browser so you do not need to paste it again.</small></span>
-              </label>
-              <button id="clear-token" class="clear-token" type="button">Clear saved token</button>
-            </div>
-            <p class="field-help">Required to dispatch the workflow. Use a token limited to <code>ShortRifter/ShortGSI</code> with <strong>Actions: read and write</strong> permission.</p>
-            <a class="token-link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a fine-grained token ↗</a>
-          </div>
-
-          <button id="launch" class="primary-button launch-button" type="submit">＋ Add upload to plan</button>
-          <p class="privacy-note">The token is used only to dispatch one reviewed batch to GitHub Actions. When remembered, it stays in this browser’s local storage—not in the Worker or repository.</p>
-        </form>
-
-        <div id="status" class="status" role="status" aria-live="polite" hidden></div>
-      </section>
+        </details>
+      </aside>
     </div>
-
-    <section class="panel plan-panel" aria-label="Bulk action plan">
-      <div class="panel-heading">
-        <div>
-          <p class="eyebrow">STEP 3</p>
-          <h2>Review action plan</h2>
-          <p class="plan-subtitle">Nothing changes on SourceForge until you run this plan.</p>
-        </div>
-        <span id="plan-count" class="workflow-badge">0 actions</span>
-      </div>
-      <div id="plan-list" class="plan-list">
-        <div class="plan-empty">Your queued actions will appear here.</div>
-      </div>
-      <div class="plan-footer">
-        <p class="plan-warning">Actions run in the order shown. Folder deletion only works when the folder is empty. Uploads use the source-provided filename and may replace an existing file with the same name. Failed batches may have completed earlier actions before stopping.</p>
-        <div class="plan-buttons">
-          <button id="clear-plan" class="quiet-button" type="button" disabled>Clear plan</button>
-          <button id="execute-plan" class="primary-button" type="button" disabled>Review and execute batch</button>
-        </div>
+    <section class="surface-card plan-panel" aria-label="Pending changes">
+      <div class="card-heading plan-heading"><div class="heading-copy"><p class="section-label">REVIEW BEFORE APPLYING</p><h2>Pending changes</h2><p id="plan-subtitle">Nothing has been changed on SourceForge yet.</p></div><span id="plan-count" class="count-chip">0</span></div>
+      <div id="plan-list" class="plan-list"><div class="plan-empty"><span class="empty-icon" aria-hidden="true">✓</span><strong>All clear</strong><span>New files, folders, uploads, moves, and deletes will appear here.</span></div></div>
+      <div class="plan-footer"><p class="plan-warning">Deletes are permanent. Folders must be empty. Uploads may replace a same-named file. Actions run in order and are not rolled back if a later step fails.</p>
+        <div class="plan-buttons"><button id="clear-plan" class="text-button" type="button" disabled>Discard all</button><button id="execute-plan" class="filled-button" type="button" disabled>Apply changes</button></div>
       </div>
     </section>
-
-    <p class="page-note">SourceForge project root · <a href="https://sourceforge.net/projects/shortgsi/files/" target="_blank" rel="noopener noreferrer">Open SourceForge file browser</a></p>
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+    <p class="page-note">ShortGSI · SourceForge File Release System · <a href="https://sourceforge.net/projects/shortgsi/files/" target="_blank" rel="noopener noreferrer">Open SourceForge file browser</a></p>
   </main>
 </body>
 </html>

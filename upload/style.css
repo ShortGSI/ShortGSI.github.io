@@ -176,3 +176,11 @@ body.has-selection .selection-toolbar{display:flex}.selected-count{font-size:14p
   .editor-footer { align-items:flex-start; flex-direction:column; padding:12px 18px 18px; }
   .editor-footer > div { width:100%; justify-content:flex-end; }
 }
+
+.edit-preview { margin-top:7px; border:1px solid var(--md-outline-variant); border-radius:var(--md-radius-medium); overflow:hidden; }
+.edit-preview > summary { padding:7px 10px; color:var(--md-primary); background:var(--md-surface-container); font-size:12px; font-weight:500; cursor:pointer; }
+.edit-preview-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:10px; background:var(--md-surface-container-lowest); }
+.edit-preview-grid section { min-width:0; }
+.edit-preview-grid section > span { color:var(--md-on-surface-variant); font-size:11px; font-weight:600; letter-spacing:.35px; }
+.edit-preview-grid pre { max-height:170px; overflow:auto; margin:5px 0 0; padding:9px; border-radius:8px; background:var(--md-surface-container); color:var(--md-on-surface); font:11px/1.5 "Roboto Mono",Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+@media(max-width:620px){.edit-preview-grid{grid-template-columns:1fr}}

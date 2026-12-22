@@ -121,11 +121,52 @@
     el.currentPath.textContent = displayPath(state.path);
   }
 
+  function makeEntryIcon(kind) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "20");
+    svg.setAttribute("height", "20");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.65");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+
+    const paths = {
+      folder: [
+        "M3.5 7.25a2 2 0 0 1 2-2h4.15l2.1 2.1H18.5a2 2 0 0 1 2 2v8.4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z",
+        "M3.7 9.1h16.6"
+      ],
+      file: [
+        "M7 3.75h7l4.25 4.3v12.2H7a1.5 1.5 0 0 1-1.5-1.5V5.25A1.5 1.5 0 0 1 7 3.75Z",
+        "M14 3.9v4.3h4.1",
+        "M9 12h6.5",
+        "M9 15.3h6.5"
+      ],
+      parent: [
+        "M4 8.25a1.7 1.7 0 0 1 1.7-1.7h4.1l1.8 1.8h6.7A1.7 1.7 0 0 1 20 10v7.1a1.7 1.7 0 0 1-1.7 1.7H5.7A1.7 1.7 0 0 1 4 17.1z",
+        "M12 15.2V11",
+        "m9.8 13.2 2.2-2.2 2.2 2.2"
+      ]
+    };
+
+    (paths[kind] || paths.file).forEach(d => {
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", d);
+      svg.append(path);
+    });
+    return svg;
+  }
+
   function renderEntries() {
     const query = el.search.value.trim().toLocaleLowerCase();
-    const entries = state.entries.filter(entry =>
-      String(entry.name || "").toLocaleLowerCase().includes(query)
-    ).slice().sort((a, b) =>
+    const entries = state.entries.filter(entry => {
+      const name = String(entry.name || "").trim();
+      if (!name || /[{}]/.test(name) || /download latest version/i.test(name)) return false;
+      return name.toLocaleLowerCase().includes(query);
+    }).slice().sort((a, b) =>
       (isFolder(a) === isFolder(b) ? 0 : isFolder(a) ? -1 : 1) ||
       String(a.name || "").localeCompare(String(b.name || ""), undefined, {numeric:true, sensitivity:"base"})
     );
@@ -133,12 +174,12 @@
     el.list.replaceChildren();
     if (state.path) {
       const parent = document.createElement("div");
-      parent.className = "folder-row";
+      parent.className = "folder-row parent-row";
       const name = document.createElement("div");
       name.className = "folder-name";
       const icon = document.createElement("span");
-      icon.className = "folder-icon";
-      icon.textContent = "↰";
+      icon.className = "entry-icon parent-icon";
+      icon.append(makeEntryIcon("parent"));
       const up = document.createElement("button");
       up.type = "button";
       up.className = "folder-open";
@@ -165,8 +206,9 @@
         const name = document.createElement("div");
         name.className = "folder-name";
         const icon = document.createElement("span");
-        icon.className = folder ? "folder-icon" : "folder-icon file-icon";
-        icon.textContent = folder ? "▰" : "▤";
+        icon.className = folder ? "entry-icon folder-icon" : "entry-icon file-icon";
+        icon.append(makeEntryIcon(folder ? "folder" : "file"));
+
         if (folder) {
           const open = document.createElement("button");
           open.type = "button";
@@ -177,13 +219,14 @@
           name.append(icon, open);
         } else {
           const label = document.createElement("span");
-          label.className = "folder-open";
+          label.className = "folder-open file-name";
           label.textContent = entry.name;
           label.title = entry.name;
           name.append(icon, label);
         }
+
         const type = document.createElement("span");
-        type.className = "entry-type";
+        type.className = "entry-type" + (folder ? " type-folder" : " type-file");
         type.textContent = folder ? "Folder" : "File";
         row.append(name, type);
         el.list.append(row);

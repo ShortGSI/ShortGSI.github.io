@@ -610,6 +610,70 @@ function parseSourceForgeHtml(html, currentPath) {
     a.name.localeCompare(b.name, undefined, {numeric:true, sensitivity:"base"})
   );
 }
+async function readSourceForgeFile(request) {
+  if (request.method !== "GET") return errorResponse("Method not allowed.", 405);
+
+  const url = new URL(request.url);
+  const path = url.searchParams.get("path") || "";
+  if (!path || !validSourceForgePath(path)) {
+    return errorResponse("Invalid SourceForge file path.", 400);
+  }
+
+  const encodedPath = encodeSourceForgePath(path);
+  const downloadUrl = SOURCEFORGE_FILES_BASE + encodedPath + "/download";
+  let upstream;
+  try {
+    upstream = await fetch(downloadUrl, {
+      method:"GET",
+      headers:{
+        "Accept":"text/plain,text/html,application/json,application/octet-stream,*/*",
+        "User-Agent":"Mozilla/5.0 (compatible; ShortGSI-FileEditor/1.0)",
+        "Referer":"https://sourceforge.net/projects/shortgsi/"
+      },
+      redirect:"follow"
+    });
+  } catch (error) {
+    return errorResponse("Unable to download the SourceForge file: " + String(error));
+  }
+
+  if (!upstream.ok) {
+    return errorResponse(
+      upstream.status === 404
+        ? "SourceForge could not find this file."
+        : "SourceForge returned HTTP " + upstream.status + " while reading the file.",
+      upstream.status === 404 ? 404 : 502
+    );
+  }
+
+  const maxBytes = 24 * 1024;
+  const lengthHeader = Number(upstream.headers.get("Content-Length") || 0);
+  if (lengthHeader > maxBytes) {
+    return errorResponse("This file is larger than the 24 KiB text-editor limit.", 413);
+  }
+
+  const bytes = await upstream.arrayBuffer();
+  if (bytes.byteLength > maxBytes) {
+    return errorResponse("This file is larger than the 24 KiB text-editor limit.", 413);
+  }
+
+  let content;
+  try {
+    content = new TextDecoder("utf-8", {fatal:true}).decode(bytes);
+  } catch (_) {
+    return errorResponse("This file is not valid UTF-8 text and cannot be opened in the text editor.", 415);
+  }
+  if (content.includes("\0")) {
+    return errorResponse("This file appears to be binary and cannot be opened in the text editor.", 415);
+  }
+
+  return jsonResponse({
+    path,
+    content,
+    bytes:bytes.byteLength,
+    sourceUrl:upstream.url || downloadUrl
+  });
+}
+
 async function listSourceForgeFolders(request) {
   if (request.method !== "GET") return errorResponse("Method not allowed.", 405);
 
@@ -688,6 +752,10 @@ export default {
 
     if (url.pathname === "/api/sourceforge/folders") {
       return listSourceForgeFolders(request);
+    }
+
+    if (url.pathname === "/api/sourceforge/file") {
+      return readSourceForgeFile(request);
     }
 
     if (url.pathname === "/api/file-tree") {

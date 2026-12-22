@@ -7,6 +7,8 @@
     path: "",
     selectedPath: "",
     entries: [],
+    selectedItems: new Map(),
+    actionPlan: [],
     requestId: 0
   };
 
@@ -20,6 +22,11 @@
     list: document.getElementById("folder-list"),
     refresh: document.getElementById("refresh"),
     selectFolder: document.getElementById("select-folder"),
+    newFolderName: document.getElementById("new-folder-name"),
+    queueCreateFolder: document.getElementById("queue-create-folder"),
+    queueDelete: document.getElementById("queue-delete"),
+    queueMove: document.getElementById("queue-move"),
+    selectedCount: document.getElementById("selected-count"),
     form: document.getElementById("upload-form"),
     downloadUrl: document.getElementById("download-url"),
     extract: document.getElementById("extract"),
@@ -27,6 +34,10 @@
     rememberToken: document.getElementById("remember-token"),
     clearToken: document.getElementById("clear-token"),
     launch: document.getElementById("launch"),
+    planCount: document.getElementById("plan-count"),
+    planList: document.getElementById("plan-list"),
+    clearPlan: document.getElementById("clear-plan"),
+    executePlan: document.getElementById("execute-plan"),
     status: document.getElementById("status")
   };
 
@@ -160,6 +171,13 @@
     return svg;
   }
 
+  function updateSelectionControls() {
+    const count = state.selectedItems.size;
+    el.selectedCount.textContent = count + (count === 1 ? " selected" : " selected");
+    el.queueDelete.disabled = count === 0;
+    el.queueMove.disabled = count === 0;
+  }
+
   function renderEntries() {
     const query = el.search.value.trim().toLocaleLowerCase();
     const entries = state.entries.filter(entry => {
@@ -202,14 +220,33 @@
     } else {
       entries.forEach(entry => {
         const folder = isFolder(entry);
+        const entryPath = String(entry.path || "").replace(/^\/+|\/+$/g, "");
         const row = document.createElement("div");
-        row.className = "folder-row";
+        row.className = "folder-row" + (state.selectedItems.has(entryPath) ? " selected-row" : "");
+
         const name = document.createElement("div");
         name.className = "folder-name";
+
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.className = "entry-select";
+        checkbox.checked = state.selectedItems.has(entryPath);
+        checkbox.setAttribute("aria-label", "Select " + entry.name);
+        checkbox.addEventListener("change", () => {
+          if (checkbox.checked) {
+            state.selectedItems.set(entryPath, {path:entryPath, kind:folder ? "folder" : "file"});
+          } else {
+            state.selectedItems.delete(entryPath);
+          }
+          row.classList.toggle("selected-row", checkbox.checked);
+          updateSelectionControls();
+        });
+
         const icon = document.createElement("span");
         icon.className = folder ? "entry-icon folder-icon" : "entry-icon file-icon";
         icon.append(makeEntryIcon(folder ? "folder" : "file"));
 
+        name.append(checkbox, icon);
         if (folder) {
           const open = document.createElement("button");
           open.type = "button";
@@ -217,13 +254,13 @@
           open.textContent = entry.name;
           open.title = "Open " + entry.name;
           open.addEventListener("click", () => navigate(entry.path));
-          name.append(icon, open);
+          name.append(open);
         } else {
           const label = document.createElement("span");
           label.className = "folder-open file-name";
           label.textContent = entry.name;
           label.title = entry.name;
-          name.append(icon, label);
+          name.append(label);
         }
 
         const type = document.createElement("span");
@@ -237,6 +274,7 @@
     const folderCount = entries.filter(isFolder).length;
     const fileCount = entries.length - folderCount;
     el.count.textContent = folderCount + " folders · " + fileCount + " files";
+    updateSelectionControls();
   }
 
   async function loadDirectory(path, pushHistory) {
@@ -314,27 +352,199 @@
     return candidate;
   }
 
-  async function dispatchWorkflow(event) {
-    event.preventDefault();
-    const downloadUrl = el.downloadUrl.value.trim();
-    const token = el.token.value.trim();
-    if (!downloadUrl) return showStatus("Enter the direct download URL.", "error");
-    if (!token) return showStatus("Enter a fine-grained GitHub token with Actions write permission.", "error");
+  function validateFolderName(value) {
+    const allowed = /^[A-Za-z0-9_ +.,=+#~@!()[\]-]{1,255}$/;
+    const name = String(value || "").trim();
+    if (!allowed.test(name) || name === "." || name === ".." || name.startsWith(".") || name.startsWith(" ") || name.endsWith(" ")) {
+      throw new Error("Use a folder name with letters, numbers, spaces, and the usual punctuation only.");
+    }
+    return name;
+  }
 
-    let normalizedUrl;
-    try {
-      normalizedUrl = validateDownloadUrl(downloadUrl);
-    } catch (error) {
-      return showStatus(error.message, "error");
+  function joinPath(parent, child) {
+    return parent ? parent + "/" + child : child;
+  }
+
+  function addPlanAction(action) {
+    if (state.actionPlan.length >= 50) {
+      showStatus("The plan is limited to 50 actions per batch.", "error");
+      return false;
+    }
+    state.actionPlan.push(action);
+    renderActionPlan();
+    return true;
+  }
+
+  function describeAction(action) {
+    if (action.type === "create_folder") return "Create folder · " + displayPath(action.path);
+    if (action.type === "delete_file") return "Delete file · /" + action.path;
+    if (action.type === "delete_folder") return "Delete empty folder · /" + action.path;
+    if (action.type === "move") {
+      const name = action.source.split("/").pop();
+      return "Move · /" + action.source + " → " + displayPath(joinPath(action.destination, name));
+    }
+    if (action.type === "upload_file") {
+      let host = action.url;
+      try { host = new URL(action.url).host; } catch (_) {}
+      return "Upload file · " + host + " → " + displayPath(action.destination) +
+        (action.extract ? " · extract archive" : "");
+    }
+    return "Unknown action";
+  }
+
+  function renderActionPlan() {
+    const count = state.actionPlan.length;
+    el.planCount.textContent = count + (count === 1 ? " action" : " actions");
+    el.clearPlan.disabled = count === 0;
+    el.executePlan.disabled = count === 0;
+    el.planList.replaceChildren();
+
+    if (!count) {
+      const empty = document.createElement("div");
+      empty.className = "plan-empty";
+      empty.textContent = "Your queued actions will appear here.";
+      el.planList.append(empty);
+      return;
     }
 
-    el.launch.disabled = true;
-    el.launch.textContent = "Dispatching workflow…";
+    state.actionPlan.forEach((action, index) => {
+      const row = document.createElement("div");
+      row.className = "plan-row";
+      const number = document.createElement("span");
+      number.className = "plan-number";
+      number.textContent = String(index + 1).padStart(2, "0");
+      const description = document.createElement("div");
+      description.className = "plan-description";
+      const title = document.createElement("strong");
+      title.textContent = describeAction(action);
+      description.append(title);
+      if (action.type === "upload_file") {
+        const detail = document.createElement("small");
+        detail.textContent = action.url;
+        description.append(detail);
+      }
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "remove-action";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", "Remove action " + (index + 1));
+      remove.addEventListener("click", () => {
+        state.actionPlan.splice(index, 1);
+        renderActionPlan();
+      });
+      row.append(number, description, remove);
+      el.planList.append(row);
+    });
+  }
+
+  function queueCreateFolder() {
+    let name;
+    try {
+      name = validateFolderName(el.newFolderName.value);
+    } catch (error) {
+      showStatus(error.message, "error");
+      return;
+    }
+    const path = joinPath(state.path, name);
+    if (state.actionPlan.some(action => action.type === "create_folder" && action.path === path)) {
+      showStatus("That folder is already in the action plan.", "error");
+      return;
+    }
+    if (addPlanAction({type:"create_folder", path})) {
+      el.newFolderName.value = "";
+      showStatus("Folder creation added to the plan.", "");
+    }
+  }
+
+  function queueDeleteSelected() {
+    const items = Array.from(state.selectedItems.values());
+    if (!items.length) return;
+    // Delete files before folders, and deeper folders before their parents.
+    items.sort((a,b) => {
+      if (a.kind !== b.kind) return a.kind === "file" ? -1 : 1;
+      return b.path.split("/").length - a.path.split("/").length;
+    });
+
+    let added = 0;
+    for (const item of items) {
+      const type = item.kind === "folder" ? "delete_folder" : "delete_file";
+      if (state.actionPlan.some(action => action.path === item.path && action.type === type)) continue;
+      if (!addPlanAction({type, path:item.path})) break;
+      added += 1;
+    }
+    state.selectedItems.clear();
+    renderEntries();
+    if (added) showStatus(added + " delete action(s) added. Folders must be empty when their delete step runs.", "");
+  }
+
+  function queueMoveSelected() {
+    const items = Array.from(state.selectedItems.values());
+    if (!items.length) return;
+    let added = 0;
+    for (const item of items) {
+      if (item.path === state.path || item.path.startsWith(state.path ? state.path + "/" : "\u0000")) {
+        showStatus("A selected item is already in this destination or cannot be moved into itself.", "error");
+        continue;
+      }
+      const action = {type:"move", source:item.path, destination:state.path};
+      const duplicate = state.actionPlan.some(existing =>
+        existing.type === "move" && existing.source === action.source && existing.destination === action.destination
+      );
+      if (duplicate) continue;
+      if (!addPlanAction(action)) break;
+      added += 1;
+    }
+    state.selectedItems.clear();
+    renderEntries();
+    if (added) showStatus(added + " move action(s) added to the plan.", "");
+  }
+
+  function queueUpload(event) {
+    event.preventDefault();
+    const rawUrl = el.downloadUrl.value.trim();
+    if (!rawUrl) return showStatus("Enter a direct download URL before adding the file.", "error");
+
+    let url;
+    try { url = validateDownloadUrl(rawUrl); }
+    catch (error) { return showStatus(error.message, "error"); }
+
+    if (addPlanAction({
+      type:"upload_file",
+      url,
+      destination:state.selectedPath,
+      extract:el.extract.checked
+    })) {
+      el.downloadUrl.value = "";
+      el.extract.checked = false;
+      showStatus("File upload added to the plan for " + displayPath(state.selectedPath) + ".", "");
+    }
+  }
+
+  async function executePlan() {
+    if (!state.actionPlan.length) return;
+    const token = el.token.value.trim();
+    if (!token) return showStatus("Enter a GitHub token with Actions: read and write permission.", "error");
+
+    const destructive = state.actionPlan.some(action =>
+      action.type === "delete_file" || action.type === "delete_folder"
+    );
+    const message = "Run " + state.actionPlan.length + " queued action(s) in one GitHub Actions workflow?" +
+      (destructive ? "\n\nThis plan permanently deletes files or empty folders. Check the preview before continuing." : "");
+    if (!window.confirm(message)) return;
+
+    const payload = state.actionPlan.map(action => ({...action}));
+    const actionsJson = JSON.stringify(payload);
+    if (actionsJson.length > 60000) {
+      return showStatus("This action plan is too large to dispatch. Split it into smaller batches.", "error");
+    }
+
+    el.executePlan.disabled = true;
+    el.executePlan.textContent = "Dispatching batch…";
     el.status.hidden = true;
 
     try {
       const response = await fetch(
-        "https://api.github.com/repos/ShortRifter/ShortGSI/actions/workflows/mirror-sourceforge.yml/dispatches",
+        "https://api.github.com/repos/ShortRifter/ShortGSI/actions/workflows/sourceforge-bulk-actions.yml/dispatches",
         {
           method:"POST",
           headers:{
@@ -343,15 +553,7 @@
             "X-GitHub-Api-Version":"2026-03-10",
             "Content-Type":"application/json"
           },
-          body:JSON.stringify({
-            ref:"main",
-            inputs:{
-              upload_destination:"sourceforge",
-              download_url:normalizedUrl,
-              destination_path:state.selectedPath,
-              extract_archive:String(el.extract.checked)
-            }
-          })
+          body:JSON.stringify({ref:"main", inputs:{actions_json:actionsJson}})
         }
       );
 
@@ -366,26 +568,23 @@
         } catch (_) {}
         if (response.status === 401) throw new Error("GitHub rejected the token. Check that it is valid and has not expired.");
         if (response.status === 403) throw new Error("GitHub denied workflow access. Give the token Actions: read and write permission for ShortRifter/ShortGSI.");
-        if (response.status === 404) throw new Error("GitHub could not find the workflow. Check repository access and the workflow filename.");
+        if (response.status === 404) throw new Error("GitHub could not find the bulk-action workflow. Check token access and the workflow file.");
         throw new Error("Workflow dispatch failed (HTTP " + response.status + "). " + detail);
       }
 
-      showStatus("Workflow dispatched successfully. The download and SourceForge upload are now running in GitHub Actions.", "success");
       const runUrl = dispatchData && (dispatchData.html_url ||
         (dispatchData.workflow_run_id ? "https://github.com/ShortRifter/ShortGSI/actions/runs/" + dispatchData.workflow_run_id : ""));
-      addLink(el.status, runUrl || "https://github.com/ShortRifter/ShortGSI/actions/workflows/mirror-sourceforge.yml", runUrl ? "Open this run ↗" : "Open workflow runs ↗");
-      el.downloadUrl.value = "";
-      el.extract.checked = false;
-      el.selectedPath.textContent = displayPath(state.selectedPath);
-      el.destinationSummary.textContent = displayPath(state.selectedPath);
+      showStatus("One bulk workflow was dispatched with " + payload.length + " action(s).", "success");
+      addLink(el.status, runUrl || "https://github.com/ShortRifter/ShortGSI/actions/workflows/sourceforge-bulk-actions.yml", runUrl ? "Open this run ↗" : "Open workflow runs ↗");
+      state.actionPlan = [];
+      renderActionPlan();
     } catch (error) {
-      showStatus(error.message || "Could not dispatch the workflow.", "error");
+      showStatus(error.message || "Could not dispatch the bulk action plan.", "error");
     } finally {
-      // The token remains available when the user opted to remember it on this device.
       if (el.rememberToken.checked) saveTokenPreference();
       else el.token.value = "";
-      el.launch.disabled = false;
-      el.launch.innerHTML = 'Start upload workflow <span aria-hidden="true">→</span>';
+      el.executePlan.disabled = state.actionPlan.length === 0;
+      el.executePlan.textContent = "Review and execute batch";
     }
   }
 
@@ -395,7 +594,22 @@
   el.clearToken.addEventListener("click", clearTokenPreference);
   el.refresh.addEventListener("click", () => loadDirectory(state.path, false));
   el.selectFolder.addEventListener("click", selectCurrentFolder);
-  el.form.addEventListener("submit", dispatchWorkflow);
+  el.queueCreateFolder.addEventListener("click", queueCreateFolder);
+  el.newFolderName.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      queueCreateFolder();
+    }
+  });
+  el.queueDelete.addEventListener("click", queueDeleteSelected);
+  el.queueMove.addEventListener("click", queueMoveSelected);
+  el.form.addEventListener("submit", queueUpload);
+  el.clearPlan.addEventListener("click", () => {
+    state.actionPlan = [];
+    renderActionPlan();
+    showStatus("Action plan cleared.", "");
+  });
+  el.executePlan.addEventListener("click", executePlan);
   window.addEventListener("popstate", event => {
     const path = event.state && typeof event.state.path === "string"
       ? event.state.path
@@ -406,5 +620,7 @@
   restoreTokenPreference();
   el.selectedPath.textContent = displayPath(state.selectedPath);
   el.destinationSummary.textContent = displayPath(state.selectedPath);
+  updateSelectionControls();
+  renderActionPlan();
   loadDirectory(new URLSearchParams(location.search).get("path") || "", false);
 })();

@@ -164,7 +164,8 @@
     const query = el.search.value.trim().toLocaleLowerCase();
     const entries = state.entries.filter(entry => {
       const name = String(entry.name || "").trim();
-      if (!name || /[{}]/.test(name) || /download latest version/i.test(name)) return false;
+      if (!name || /[{}]/.test(name) || /download latest version/i.test(name) ||
+          /^(download|parent folder|info)$/i.test(name)) return false;
       return name.toLocaleLowerCase().includes(query);
     }).slice().sort((a, b) =>
       (isFolder(a) === isFolder(b) ? 0 : isFolder(a) ? -1 : 1) ||

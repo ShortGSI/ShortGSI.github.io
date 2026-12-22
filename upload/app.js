@@ -482,8 +482,10 @@
     if (!items.length) return;
     let added = 0;
     for (const item of items) {
-      if (item.path === state.path || (item.kind === "folder" && state.path.startsWith(item.path + "/"))) {
-        showStatus("A folder cannot be moved into itself or one of its own subfolders.", "error");
+      const itemParent = item.path.split("/").slice(0, -1).join("/");
+      const destinationInsideFolder = item.kind === "folder" && state.path.startsWith(item.path + "/");
+      if (itemParent === state.path || item.path === state.path || destinationInsideFolder) {
+        showStatus("That item is already in this folder, or the destination is inside the folder being moved.", "error");
         continue;
       }
       const action = {type:"move", source:item.path, destination:state.path};

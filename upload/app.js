@@ -277,7 +277,7 @@
     updateSelectionControls();
   }
 
-  async function loadDirectory(path, pushHistory) {
+  async function loadDirectory(path, pushHistory, forceRefresh = false) {
     const requestId = ++state.requestId;
     state.path = path || "";
     el.search.value = "";
@@ -298,6 +298,7 @@
 
     try {
       const params = new URLSearchParams({path:state.path});
+      if (forceRefresh) params.set("refresh", "1");
       const response = await fetch("/api/sourceforge/folders?" + params.toString(), {
         headers:{Accept:"application/json"},
         cache:"no-store"
@@ -599,7 +600,7 @@
   el.token.addEventListener("input", saveTokenPreference);
   el.rememberToken.addEventListener("change", saveTokenPreference);
   el.clearToken.addEventListener("click", clearTokenPreference);
-  el.refresh.addEventListener("click", () => loadDirectory(state.path, false));
+  el.refresh.addEventListener("click", () => loadDirectory(state.path, false, true));
   el.selectFolder.addEventListener("click", selectCurrentFolder);
   el.queueCreateFolder.addEventListener("click", queueCreateFolder);
   el.newFolderName.addEventListener("keydown", event => {

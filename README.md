@@ -19,3 +19,10 @@ A successful download start increments the file's counter. Follow-up byte-range 
 ## Deployment
 
 Workers Builds uses `npm run deploy` on pushes to `main`.
+
+
+## SourceForge upload launcher
+
+Open \`/upload/\` on the ShortGSI site to browse the SourceForge File Release System from its project root, select a destination folder, enter a direct HTTP(S) download URL, choose whether to extract the archive, and dispatch the existing GitHub Actions mirror workflow.
+
+The launcher uses a fine-grained GitHub personal access token with **Actions: read and write** permission, limited to \`ShortRifter/ShortGSI\`. The token is entered into the page for the dispatch request only; it is not saved in browser storage or sent to the ShortGSI Worker. The page sends it directly to the GitHub API and clears the field after the request.

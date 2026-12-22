@@ -450,7 +450,7 @@ async function fetchFullDatasetTree(request, env) {
 
 
 const SOURCEFORGE_FILES_BASE = "https://sourceforge.net/projects/shortgsi/files/";
-const SOURCEFORGE_CACHE_TTL_MS = 60000;
+const SOURCEFORGE_CACHE_TTL_MS = 10000;
 const sourceForgeDirectoryCache = new Map();
 
 function validSourceForgePath(path) {
@@ -617,8 +617,9 @@ async function listSourceForgeFolders(request) {
   const path = url.searchParams.get("path") || "";
   if (!validSourceForgePath(path)) return errorResponse("Invalid SourceForge folder path.", 400);
 
+  const forceRefresh = url.searchParams.get("refresh") === "1";
   const cached = sourceForgeDirectoryCache.get(path);
-  if (cached && cached.expiresAt > Date.now()) {
+  if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
     return jsonResponse({path, entries:cached.entries, cached:true});
   }
 

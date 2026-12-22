@@ -10,7 +10,10 @@
     selectedItems: new Map(),
     actionPlan: [],
     requestId: 0,
-    visibleEntries: []
+    visibleEntries: [],
+    editingPath: "",
+    originalFileContent: "",
+    editorRequestId: 0
   };
 
   const el = {
@@ -25,6 +28,14 @@
     selectAll: document.getElementById("select-all"),
     newFolderName: document.getElementById("new-folder-name"),
     newFileName: document.getElementById("new-file-name"),
+    fileEditor: document.getElementById("file-editor"),
+    fileEditorTitle: document.getElementById("file-editor-title"),
+    fileEditorPath: document.getElementById("file-editor-path"),
+    fileEditorStatus: document.getElementById("file-editor-status"),
+    fileEditorContent: document.getElementById("file-editor-content"),
+    fileEditorClose: document.getElementById("file-editor-close"),
+    fileEditorCancel: document.getElementById("file-editor-cancel"),
+    fileEditorSave: document.getElementById("file-editor-save"),
     queueDelete: document.getElementById("queue-delete"),
     queueMove: document.getElementById("queue-move"),
     selectedCount: document.getElementById("selected-count"),
@@ -262,11 +273,13 @@
           open.addEventListener("click", () => navigate(entry.path));
           name.append(open);
         } else {
-          const label = document.createElement("span");
-          label.className = "folder-open file-name";
-          label.textContent = entry.name;
-          label.title = entry.name;
-          name.append(label);
+          const open = document.createElement("button");
+          open.type = "button";
+          open.className = "folder-open file-name";
+          open.textContent = entry.name;
+          open.title = "Edit " + entry.name;
+          open.addEventListener("click", () => openFileEditor(entryPath, entry.name));
+          name.append(open);
         }
 
         const type = document.createElement("span");
@@ -378,6 +391,7 @@
   function describeAction(action) {
     if (action.type === "create_folder") return "Create folder · " + displayPath(action.path);
     if (action.type === "create_file") return "Create empty file · /" + action.path;
+    if (action.type === "edit_file") return "Edit text file · /" + action.path;
     if (action.type === "delete_file") return "Delete file · /" + action.path;
     if (action.type === "delete_folder") return "Delete empty folder · /" + action.path;
     if (action.type === "move") {
@@ -423,6 +437,10 @@
         const detail = document.createElement("small");
         detail.textContent = action.url;
         description.append(detail);
+      } else if (action.type === "edit_file") {
+        const detail = document.createElement("small");
+        detail.textContent = "Replace contents · " + new TextEncoder().encode(action.content).length + " bytes";
+        description.append(detail);
       }
       const remove = document.createElement("button");
       remove.type = "button";
@@ -436,6 +454,95 @@
       row.append(number, description, remove);
       el.planList.append(row);
     });
+  }
+
+  async function openFileEditor(path, name) {
+    const pendingDelete = state.actionPlan.some(action =>
+      action.type === "delete_file" && action.path === path
+    );
+    if (pendingDelete) {
+      showStatus("Remove the pending delete before editing this file.", "error");
+      return;
+    }
+
+    const requestId = ++state.editorRequestId;
+    state.editingPath = path;
+    state.originalFileContent = "";
+    el.fileEditorTitle.textContent = "Edit " + name;
+    el.fileEditorPath.textContent = "/" + path;
+    el.fileEditorContent.value = "";
+    el.fileEditorContent.disabled = true;
+    el.fileEditorSave.disabled = true;
+    el.fileEditorStatus.textContent = "Loading file contents from SourceForge…";
+    el.fileEditorStatus.className = "editor-status";
+    el.fileEditor.showModal();
+
+    try {
+      const response = await fetch("/api/sourceforge/file?path=" + encodeURIComponent(path), {
+        headers:{Accept:"application/json"},
+        cache:"no-store"
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not read this file.");
+      if (requestId !== state.editorRequestId) return;
+
+      state.originalFileContent = String(data.content ?? "");
+      const pendingEdit = state.actionPlan.find(action =>
+        action.type === "edit_file" && action.path === path
+      );
+      el.fileEditorContent.value = pendingEdit ? pendingEdit.content : state.originalFileContent;
+      el.fileEditorContent.disabled = false;
+      el.fileEditorSave.disabled = false;
+      el.fileEditorStatus.textContent = pendingEdit
+        ? "This file already has an edit in the pending plan. Further changes will update that same action."
+        : "Loaded " + data.bytes + " bytes. Changes stay pending until you apply the batch.";
+      el.fileEditorContent.focus();
+    } catch (error) {
+      if (requestId !== state.editorRequestId) return;
+      el.fileEditorStatus.textContent = error.message || "Could not load this file.";
+      el.fileEditorStatus.className = "editor-status error";
+    }
+  }
+
+  function queueEditFile() {
+    if (!state.editingPath) return;
+    const path = state.editingPath;
+    const content = el.fileEditorContent.value;
+    const bytes = new TextEncoder().encode(content).length;
+    if (bytes > 24 * 1024) {
+      el.fileEditorStatus.textContent = "This editor supports files up to 24 KiB. Current size: " + bytes + " bytes.";
+      el.fileEditorStatus.className = "editor-status error";
+      return;
+    }
+    if (content.includes("\\0")) {
+      el.fileEditorStatus.textContent = "NUL characters are not supported in text files.";
+      el.fileEditorStatus.className = "editor-status error";
+      return;
+    }
+    if (state.actionPlan.some(action =>
+      (action.type === "delete_file" && action.path === path) ||
+      (action.type === "move" && action.source === path)
+    )) {
+      el.fileEditorStatus.textContent = "Remove the pending move or delete for this file before editing it.";
+      el.fileEditorStatus.className = "editor-status error";
+      return;
+    }
+    if (content === state.originalFileContent &&
+        !state.actionPlan.some(action => action.type === "edit_file" && action.path === path)) {
+      el.fileEditor.close();
+      showStatus("No changes to queue.", "");
+      return;
+    }
+
+    const existing = state.actionPlan.find(action => action.type === "edit_file" && action.path === path);
+    if (existing) {
+      existing.content = content;
+      renderActionPlan();
+    } else if (!addPlanAction({type:"edit_file", path, content})) {
+      return;
+    }
+    el.fileEditor.close();
+    showStatus("Edit queued for /" + path + ". It will be uploaded when you apply the batch.", "");
   }
 
   function queueCreateFolder() {
@@ -622,6 +729,16 @@
   el.rememberToken.addEventListener("change", saveTokenPreference);
   el.clearToken.addEventListener("click", clearTokenPreference);
   el.refresh.addEventListener("click", () => loadDirectory(state.path, false, true));
+  el.fileEditorClose.addEventListener("click", () => el.fileEditor.close());
+  el.fileEditorCancel.addEventListener("click", () => el.fileEditor.close());
+  el.fileEditorSave.addEventListener("click", queueEditFile);
+  el.fileEditor.addEventListener("close", () => {
+    state.editingPath = "";
+    state.originalFileContent = "";
+    el.fileEditorContent.value = "";
+    el.fileEditorContent.disabled = true;
+    el.fileEditorSave.disabled = true;
+  });
   el.newFolderName.addEventListener("keydown", event => {
     if (event.key === "Enter") {
       event.preventDefault();

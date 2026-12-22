@@ -188,7 +188,7 @@
     el.queueDelete.disabled = count === 0;
     el.queueMove.disabled = count === 0;
     document.body.classList.toggle("has-selection", count > 0);
-    const paths = state.visibleEntries.map(entry => String(entry.path || "").replace(/^\\/+|\\/+$/g, ""));
+    const paths = state.visibleEntries.map(entry => String(entry.path || "").replace(/^\/+|\/+$/g, ""));
     const selected = paths.filter(path => state.selectedItems.has(path)).length;
     el.selectAll.checked = paths.length > 0 && selected === paths.length;
     el.selectAll.indeterminate = selected > 0 && selected < paths.length;
@@ -514,7 +514,7 @@
       el.fileEditorStatus.className = "editor-status error";
       return;
     }
-    if (content.includes("\\0")) {
+    if (content.includes("\0")) {
       el.fileEditorStatus.textContent = "NUL characters are not supported in text files.";
       el.fileEditorStatus.className = "editor-status error";
       return;
@@ -756,7 +756,7 @@
   el.form.addEventListener("submit", queueUpload);
   el.selectAll.addEventListener("change", () => {
     state.visibleEntries.forEach(entry => {
-      const path = String(entry.path || "").replace(/^\\/+|\\/+$/g, "");
+      const path = String(entry.path || "").replace(/^\/+|\/+$/g, "");
       if (el.selectAll.checked) state.selectedItems.set(path, {path, kind:isFolder(entry) ? "folder" : "file"});
       else state.selectedItems.delete(path);
     });

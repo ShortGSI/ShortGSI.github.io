@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fa">
+  <meta name="description" content="Choose a SourceForge folder and launch a ShortGSI mirror workflow.">
+  <title>Upload to SourceForge — ShortGSI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/upload/style.css">
+  <script src="/upload/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="ShortGSI home">
+      <span class="brand-mark">S</span>
+      <span class="brand-copy">ShortGSI<span class="brand-caption">SOURCEFORGE UPLOADER</span></span>
+    </a>
+    <a class="top-link" href="/">Back to files</a>
+  </header>
+
+  <main class="page">
+    <section class="page-heading">
+      <div>
+        <p class="eyebrow">MIRROR WORKFLOW</p>
+        <h1>Upload to SourceForge</h1>
+        <p class="lead">Choose a destination folder, add a download URL, and launch the GitHub Actions job.</p>
+      </div>
+      <div class="root-badge"><span class="root-dot"></span> /home/frs/project/shortgsi/</div>
+    </section>
+
+    <div class="workspace">
+      <section class="panel browser-panel" aria-label="SourceForge folder browser">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">STEP 1</p>
+            <h2>Choose destination</h2>
+          </div>
+          <button id="refresh" class="quiet-button" type="button">Refresh</button>
+        </div>
+
+        <nav id="breadcrumbs" class="breadcrumbs" aria-label="SourceForge path"></nav>
+        <div class="browser-toolbar">
+          <label class="search">
+            <span aria-hidden="true">⌕</span>
+            <input id="search" type="search" placeholder="Filter this folder…" autocomplete="off" aria-label="Filter this folder">
+          </label>
+          <span id="folder-count" class="folder-count">Loading…</span>
+        </div>
+
+        <div class="list-header">
+          <span>Name</span><span>Type</span>
+        </div>
+        <div id="folder-list" class="folder-list" aria-live="polite">
+          <div class="state">Connecting to SourceForge…</div>
+        </div>
+
+        <div class="browser-footer">
+          <div class="current-folder">
+            <span class="muted">Current folder</span>
+            <strong id="current-path">/</strong>
+          </div>
+          <button id="select-folder" class="primary-button" type="button" disabled>Select this folder</button>
+        </div>
+        <div class="selection-note">Selected destination: <strong id="selected-path">/ (project root)</strong></div>
+      </section>
+
+      <section class="panel launch-panel" aria-label="Start mirror workflow">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">STEP 2</p>
+            <h2>Configure upload</h2>
+          </div>
+          <span class="workflow-badge">GitHub Actions</span>
+        </div>
+
+        <form id="upload-form">
+          <label class="field-label" for="download-url">Direct download URL</label>
+          <input id="download-url" class="text-input" type="url" inputmode="url" placeholder="https://example.com/rom.zip" autocomplete="url" required>
+          <p class="field-help">The workflow downloads the file on its runner, then uploads it to the selected SourceForge folder.</p>
+
+          <label class="check-row" for="extract">
+            <input id="extract" type="checkbox">
+            <span><strong>Extract archive</strong><small>Unpack ZIP, GZ, XZ, TAR.GZ, TAR.XZ, or TAR before uploading.</small></span>
+          </label>
+
+          <div class="destination-summary">
+            <span class="muted">Upload destination</span>
+            <strong id="destination-summary">/ (project root)</strong>
+          </div>
+
+          <div class="token-area">
+            <label class="field-label" for="github-token">GitHub fine-grained token</label>
+            <input id="github-token" class="text-input" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required>
+            <p class="field-help">Required to dispatch the workflow. Use a token limited to <code>ShortRifter/ShortGSI</code> with <strong>Actions: read and write</strong> permission.</p>
+            <a class="token-link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a fine-grained token ↗</a>
+          </div>
+
+          <button id="launch" class="primary-button launch-button" type="submit">Start upload workflow <span aria-hidden="true">→</span></button>
+          <p class="privacy-note">Your token is sent directly to GitHub for this request. ShortGSI does not store it; the field is cleared after dispatch.</p>
+        </form>
+
+        <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+      </section>
+    </div>
+    <p class="page-note">SourceForge project root · <a href="https://sourceforge.net/projects/shortgsi/files/" target="_blank" rel="noopener noreferrer">Open SourceForge file browser</a></p>
+  </main>
+</body>
+</html>

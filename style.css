@@ -260,3 +260,20 @@ button { color: inherit; }
   text-decoration: none;
 }
 .file-download:hover { background: #eaf5f9; text-decoration: none !important; }
+
+
+.upload-link {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 6px 11px;
+  border: 1px solid #c9e0eb;
+  border-radius: 5px;
+  background: #f4fafc;
+  color: #247da2;
+  font-size: 12px;
+  text-decoration: none;
+}
+.upload-link:hover { background: #e8f5fa; border-color: #a9d2e2; }
+@media (max-width: 520px) {
+  .upload-link { padding: 5px 7px; font-size: 11px; }
+}

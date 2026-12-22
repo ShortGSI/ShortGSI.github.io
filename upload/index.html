@@ -94,12 +94,19 @@
           <div class="token-area">
             <label class="field-label" for="github-token">GitHub fine-grained token</label>
             <input id="github-token" class="text-input" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required>
+            <div class="token-actions">
+              <label class="remember-token" for="remember-token">
+                <input id="remember-token" type="checkbox" checked>
+                <span><strong>Remember token on this device</strong><small>Saved only in this browser so you do not need to paste it again.</small></span>
+              </label>
+              <button id="clear-token" class="clear-token" type="button">Clear saved token</button>
+            </div>
             <p class="field-help">Required to dispatch the workflow. Use a token limited to <code>ShortRifter/ShortGSI</code> with <strong>Actions: read and write</strong> permission.</p>
             <a class="token-link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a fine-grained token ↗</a>
           </div>
 
           <button id="launch" class="primary-button launch-button" type="submit">Start upload workflow <span aria-hidden="true">→</span></button>
-          <p class="privacy-note">Your token is sent directly to GitHub for this request. ShortGSI does not store it; the field is cleared after dispatch.</p>
+          <p class="privacy-note">When remembered, your token is stored in this browser’s local storage. It is not sent to the ShortGSI Worker or committed to the repository. Do not enable this on a shared or untrusted device.</p>
         </form>
 
         <div id="status" class="status" role="status" aria-live="polite" hidden></div>

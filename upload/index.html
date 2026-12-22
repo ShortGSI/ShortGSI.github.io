@@ -26,7 +26,7 @@
       <div>
         <p class="eyebrow">MIRROR WORKFLOW</p>
         <h1>Upload to SourceForge</h1>
-        <p class="lead">Choose a destination folder, add a download URL, and launch the GitHub Actions job.</p>
+        <p class="lead">Select items, queue changes, review the complete plan, then run everything in one workflow.</p>
       </div>
       <div class="root-badge"><span class="root-dot"></span> /home/frs/project/shortgsi/</div>
     </section>
@@ -36,7 +36,7 @@
         <div class="panel-heading">
           <div>
             <p class="eyebrow">STEP 1</p>
-            <h2>Choose destination</h2>
+            <h2>SourceForge file manager</h2>
           </div>
           <button id="refresh" class="quiet-button" type="button">Refresh</button>
         </div>
@@ -48,6 +48,18 @@
             <input id="search" type="search" placeholder="Filter this folder…" autocomplete="off" aria-label="Filter this folder">
           </label>
           <span id="folder-count" class="folder-count">Loading…</span>
+        </div>
+
+        <div class="selection-toolbar">
+          <div class="create-folder-control">
+            <input id="new-folder-name" class="compact-input" type="text" maxlength="255" placeholder="New folder name" aria-label="New folder name">
+            <button id="queue-create-folder" class="quiet-button" type="button">＋ Create folder</button>
+          </div>
+          <div class="selection-actions">
+            <span id="selected-count" class="selected-count">0 selected</span>
+            <button id="queue-delete" class="quiet-button danger-button" type="button" disabled>Delete selected</button>
+            <button id="queue-move" class="quiet-button" type="button" disabled>Move selected here</button>
+          </div>
         </div>
 
         <div class="list-header">
@@ -67,11 +79,11 @@
         <div class="selection-note">Selected destination: <strong id="selected-path">/ (project root)</strong></div>
       </section>
 
-      <section class="panel launch-panel" aria-label="Start mirror workflow">
+      <section class="panel launch-panel" aria-label="Add file upload to the action plan">
         <div class="panel-heading">
           <div>
             <p class="eyebrow">STEP 2</p>
-            <h2>Configure upload</h2>
+            <h2>Add file to plan</h2>
           </div>
           <span class="workflow-badge">GitHub Actions</span>
         </div>
@@ -79,7 +91,7 @@
         <form id="upload-form">
           <label class="field-label" for="download-url">Direct download URL</label>
           <input id="download-url" class="text-input" type="text" inputmode="url" placeholder="https://example.com/rom.zip" autocomplete="url" required>
-          <p class="field-help">The workflow downloads the file on its runner, then uploads it to the selected SourceForge folder.</p>
+          <p class="field-help">Queue a new file upload. It will run together with the other changes after you review the action plan.</p>
 
           <label class="check-row" for="extract">
             <input id="extract" type="checkbox">
@@ -105,13 +117,35 @@
             <a class="token-link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a fine-grained token ↗</a>
           </div>
 
-          <button id="launch" class="primary-button launch-button" type="submit">Start upload workflow <span aria-hidden="true">→</span></button>
-          <p class="privacy-note">When remembered, your token is stored in this browser’s local storage. It is not sent to the ShortGSI Worker or committed to the repository. Do not enable this on a shared or untrusted device.</p>
+          <button id="launch" class="primary-button launch-button" type="submit">＋ Add upload to plan</button>
+          <p class="privacy-note">The token is used only to dispatch one reviewed batch to GitHub Actions. When remembered, it stays in this browser’s local storage—not in the Worker or repository.</p>
         </form>
 
         <div id="status" class="status" role="status" aria-live="polite" hidden></div>
       </section>
     </div>
+
+    <section class="panel plan-panel" aria-label="Bulk action plan">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">STEP 3</p>
+          <h2>Review action plan</h2>
+          <p class="plan-subtitle">Nothing changes on SourceForge until you run this plan.</p>
+        </div>
+        <span id="plan-count" class="workflow-badge">0 actions</span>
+      </div>
+      <div id="plan-list" class="plan-list">
+        <div class="plan-empty">Your queued actions will appear here.</div>
+      </div>
+      <div class="plan-footer">
+        <p class="plan-warning">Actions run in the order shown. Folder deletion only works when the folder is empty. Failed batches may have completed earlier actions before stopping.</p>
+        <div class="plan-buttons">
+          <button id="clear-plan" class="quiet-button" type="button" disabled>Clear plan</button>
+          <button id="execute-plan" class="primary-button" type="button" disabled>Review and execute batch</button>
+        </div>
+      </div>
+    </section>
+
     <p class="page-note">SourceForge project root · <a href="https://sourceforge.net/projects/shortgsi/files/" target="_blank" rel="noopener noreferrer">Open SourceForge file browser</a></p>
   </main>
 </body>
